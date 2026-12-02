@@ -29,24 +29,31 @@ jobs:
 
     steps:
       - name: Checkout source codes
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           enable-cache: true
           ignore-nothing-to-cache: true
+          # v6~v10 에서 바뀐 기본값을 기존 동작으로 고정.
+          prune-cache: true
+          cache-dependency-glob: |
+            **/uv.lock
+            **/requirements*.txt
+          add-problem-matchers: false
+          download-from-astral-mirror: false
 
       - name: Install dependencies
         run: uv sync --only-group=deployment
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Login to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -59,7 +66,12 @@ jobs:
           echo "repository_name=$(echo ${{ github.repository }} | sed -e 's/${{ github.repository_owner }}\///')" >> "$GITHUB_OUTPUT"
 
       - name: Build and Push Docker image to Docker Hub
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
+        # v6 부터 기본으로 켜진 빌드 요약·기록 아티팩트·체크 주석을 기존처럼 끔.
+        env:
+          DOCKER_BUILD_SUMMARY: false
+          DOCKER_BUILD_RECORD_UPLOAD: false
+          DOCKER_BUILD_CHECKS_ANNOTATIONS: false
         with:
           push: true
           tags: |

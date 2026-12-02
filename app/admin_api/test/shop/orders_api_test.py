@@ -480,6 +480,7 @@ def test_admin_export_returns_xlsx_filtering_refunded_per_include_flag(
 
     df_dict = pandas.read_excel(
         BytesIO(b"".join(response.streaming_content)),
+        engine="openpyxl",
         sheet_name=None,
         # index_col=0 → write 시 추가된 pandas index 컬럼 제거. na_filter=False → 빈 셀을 NaN 대신 "" 로
         # 읽어 None vs NaN 비교 문제 회피. dtype 강제 → leading-zero 가진 string 이 int 로 추론되는 것 방지.
@@ -528,7 +529,9 @@ def test_admin_export_returns_xlsx_filtering_refunded_per_include_flag(
 
 def _export_order_ids(response) -> set[str]:
     """export XLSX 응답의 '주문' 시트에서 주문 번호 집합을 추출."""
-    df = pandas.read_excel(BytesIO(b"".join(response.streaming_content)), sheet_name="주문", index_col=0, dtype=str)
+    df = pandas.read_excel(
+        BytesIO(b"".join(response.streaming_content)), engine="openpyxl", sheet_name="주문", index_col=0, dtype=str
+    )
     return set(df["주문 번호"].tolist()) if not df.empty else set()
 
 

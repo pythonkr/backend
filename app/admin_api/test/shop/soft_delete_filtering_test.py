@@ -49,6 +49,7 @@ def test_admin_export_excludes_soft_deleted_opr_from_product_sheet(api_client, o
     assert response.status_code == HTTP_200_OK
     df_dict = pandas.read_excel(
         BytesIO(b"".join(response.streaming_content)),
+        engine="openpyxl",
         sheet_name="주문상품",
         index_col=0,
         na_filter=False,
@@ -106,6 +107,7 @@ def test_admin_export_excludes_order_with_only_soft_deleted_matching_opr(
     assert response.status_code == HTTP_200_OK
     df_dict = pandas.read_excel(
         BytesIO(b"".join(response.streaming_content)),
+        engine="openpyxl",
         sheet_name=None,
         index_col=0,
         na_filter=False,

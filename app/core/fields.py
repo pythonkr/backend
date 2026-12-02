@@ -60,8 +60,10 @@ class UUIDAutoField(UUIDField, AutoField):
         return []
 
     def get_prep_value(self, value: typing.Any) -> uuid.UUID | None:
-        if value in (None, "") or isinstance(value, uuid.UUID):
+        if value in (None, ""):
             return None
+        if isinstance(value, uuid.UUID):
+            return value
         if isinstance(value, str):
             return uuid.UUID(value)
         if isinstance(value, bytes):

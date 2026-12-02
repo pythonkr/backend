@@ -109,7 +109,7 @@ class PaymentPreparationMixin:
             return False
         try:
             amount_int = int(amount)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return False
         attempt = self.prepared_cart_snapshot.get("attempt")
         if not isinstance(attempt, dict):

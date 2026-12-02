@@ -1,4 +1,4 @@
-ARG PYTHON_VERSION=3.12
+ARG PYTHON_VERSION=3.15
 FROM python:${PYTHON_VERSION}-slim
 WORKDIR /app
 SHELL [ "/bin/bash", "-euxvc"]
@@ -28,7 +28,7 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 COPY --chown=nobody:nobody pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     apt-get update \
-    && apt-get install -y --no-install-recommends gcc curl libpq-dev libpango-1.0-0 libpangoft2-1.0-0 fonts-noto-cjk fonts-nanum \
+    && apt-get install -y --no-install-recommends gcc curl libpq-dev libatomic1 libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-noto-cjk fonts-nanum \
     && rm -rf /var/lib/apt/lists/* \
     && uv sync --no-default-groups --group mcp --frozen
 

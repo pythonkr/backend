@@ -26,7 +26,7 @@ from simple_history.models import HistoricalRecords
 
 try:
     from weasyprint import HTML
-except (ImportError, OSError):
+except ImportError, OSError:
 
     class HTML:
         def __init__(self, *args: typing.Any, **kwargs: typing.Any) -> None:

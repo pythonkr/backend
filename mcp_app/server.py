@@ -1,4 +1,7 @@
+from hashlib import sha256
+
 import httpx
+import httpx2
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_context
@@ -19,6 +22,9 @@ from mcp_app.auth import ADMIN_TAG, AUTH_KEY, AuthMiddleware, AuthState, Current
 from mcp_app.routes import ROUTE_MAPS, lookup
 
 LANG_KEY = "language"
+# 2026-07-28(세션리스) 연결은 ctx state 가 요청마다 사라지므로 검증된 토큰 기준으로도 보관
+_TOKEN_LANGS: dict[str, str] = {}
+_TOKEN_LANGS_MAX = 1000
 _SUPPORTED_LANGS = ("ko", "en")
 _GUIDANCE_ADMIN = (
     "공개+어드민 도구(CMS 페이지·사이트맵 쓰기, 대시보드, 주문·상품·카테고리 읽기)를 쓸 수 있습니다. "
@@ -42,12 +48,17 @@ def _customize_component(route: HTTPRoute, component: OpenAPITool | OpenAPIResou
     component.description = doc.description
 
 
-async def _forward_headers(request: httpx.Request) -> None:
+def _token_key(auth: AuthState) -> str | None:
+    return sha256(auth.jwt.encode()).hexdigest() if auth.is_admin and auth.jwt else None
+
+
+async def _forward_headers(request: httpx2.Request) -> None:
     ctx = get_context()
     auth: AuthState = await ctx.get_state(AUTH_KEY)
     if auth.is_admin:
         request.headers["Authorization"] = f"Bearer {auth.jwt}"
-    if lang := await ctx.get_state(LANG_KEY):
+    key = _token_key(auth)
+    if lang := await ctx.get_state(LANG_KEY) or (key and _TOKEN_LANGS.get(key)):
         request.headers["Accept-Language"] = lang
 
 
@@ -68,7 +79,7 @@ def build() -> FastMCP:
         )
         .raise_for_status()
         .json(),
-        client=httpx.AsyncClient(
+        client=httpx2.AsyncClient(
             base_url=config.API_BASE_URL,
             timeout=config.HTTP_TIMEOUT,
             event_hooks={"request": [_forward_headers]},
@@ -99,11 +110,16 @@ def build() -> FastMCP:
 
     @mcp.tool(
         title="응답 언어 설정",
-        description="이후 호출의 응답 언어를 설정한다(`ko`=한국어, `en`=영어; 기본 `ko`). 세션 동안 유지된다.",
+        description="이후 호출의 응답 언어를 설정한다(`ko`=한국어, `en`=영어; 기본 `ko`). 세션(어드민은 토큰) 단위로 유지된다.",
     )
-    async def set_language(language: str, ctx: Context) -> dict:
+    async def set_language(language: str, ctx: Context, auth: AuthState = CurrentAuth()) -> dict:  # noqa: B008
         if (lang := language.lower()) not in _SUPPORTED_LANGS:
             raise ToolError(f"language 는 {' 또는 '.join(_SUPPORTED_LANGS)} 여야 합니다.")
+        if key := _token_key(auth):
+            _TOKEN_LANGS.pop(key, None)
+            _TOKEN_LANGS[key] = lang
+            if len(_TOKEN_LANGS) > _TOKEN_LANGS_MAX:
+                _TOKEN_LANGS.pop(next(iter(_TOKEN_LANGS)))
         await ctx.set_state(LANG_KEY, lang)
         return {"language": lang}
 

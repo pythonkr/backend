@@ -1,4 +1,5 @@
 import ipaddress
+import logging
 import os
 import pathlib
 import re
@@ -9,6 +10,7 @@ import corsheaders.defaults
 import environ
 import sentry_sdk
 import sentry_sdk.integrations.django
+import sentry_sdk.integrations.logging
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = pathlib.Path(__file__).resolve().parent.parent
@@ -406,6 +408,8 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "drf_standardized_errors.handler.exception_handler",
     "DEFAULT_FILTER_BACKENDS": ("django_filters.rest_framework.DjangoFilterBackend",),
     "URL_FORMAT_OVERRIDE": None,
+    # DRF 3.18 기본값 변경(False→True)을 명시. drf-standardized-errors 가 평탄화해 응답 형식은 동일.
+    "LIST_SERIALIZER_ERRORS_AS_DICT": True,
 }
 
 DRF_STANDARDIZED_ERRORS = {"EXCEPTION_HANDLER_CLASS": "core.exception_handler.DBConstraintExceptionHandler"}
@@ -597,9 +601,13 @@ if SENTRY_DSN := env("SENTRY_DSN", default=""):
         environment=API_STAGE,
         release=DEPLOYMENT_RELEASE_VERSION,
         traces_sampler=traces_sampler,
-        profiles_sample_rate=SENTRY_PROFILES_SAMPLE_RATE,
-        send_default_pii=True,
+        profile_session_sample_rate=SENTRY_PROFILES_SAMPLE_RATE,
+        profile_lifecycle="trace",
+        # 3.x 기본값은 SQL 파라미터 수집·지역변수 무필터라 결제/개인정보 노출을 막도록 명시.
+        data_collection={"stack_frame_variables": {"mode": "denylist"}, "database_query_data": False},
         integrations=[
             sentry_sdk.integrations.django.DjangoIntegration(),
+            # 3.x 에서 기본 비활성화 — 2.x 처럼 ERROR 로그만 이벤트로 보낸다.
+            sentry_sdk.integrations.logging.LoggingIntegration(level=None, event_level=logging.ERROR),
         ],
     )
