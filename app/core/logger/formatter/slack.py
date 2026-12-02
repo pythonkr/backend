@@ -1,3 +1,4 @@
+import datetime
 import logging
 import traceback
 import types
@@ -24,7 +25,7 @@ class SlackJsonFormatter(logging.Formatter):
             {
                 "type": "section",
                 "fields": [
-                    {"type": "mrkdwn", "text": "*Timestamp*\n```2024-07-20T21:24:20.296Z```"}
+                    {"type": "mrkdwn", "text": "*Timestamp*\n```2024-07-20T21:24:20.296+09:00```"}
                 ]
             },
             {"type": "section", "text": {"type": "mrkdwn", "text": "*key1*\n```\"value1\"```"}},
@@ -64,7 +65,7 @@ class SlackJsonFormatter(logging.Formatter):
             if record.levelname != "ERROR"
             else f":rotating_light: 에러 발생! [{record.levelname}]"
         )
-        time_text = "%(asctime)s.%(msecs)dZ" % dict(asctime=record.asctime, msecs=record.msecs)
+        time_text = datetime.datetime.fromtimestamp(record.created).astimezone().isoformat(timespec="milliseconds")
 
         slack_block = blocks.SlackBlocks(
             blocks=[
