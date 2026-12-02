@@ -1,3 +1,4 @@
+import ipaddress
 import logging
 import typing
 
@@ -13,10 +14,21 @@ from shop.payment_history.serializers import PortOneV1WebhookRequestSerializer, 
 logger = logging.getLogger(__name__)
 
 
+def _is_cloudflare_ip(ip: str | None) -> bool:
+    try:
+        address = ipaddress.ip_address(ip or "")
+    except ValueError:
+        return False
+    return any(address in network for network in settings.CLOUDFLARE_IP_NETWORKS)
+
+
 def _get_client_ip(request: request.Request) -> str | None:
-    if xff := request.META.get("HTTP_X_FORWARDED_FOR", ""):
-        return xff.split(",")[0].strip()
-    return request.META.get("HTTP_X_REAL_IP") or request.META.get("REMOTE_ADDR")
+    # X-Forwarded-For 는 클라이언트가 임의 값을 앞에 끼울 수 있어 쓰지 않는다. X-Real-IP 는 nginx 가 TCP 피어로 덮어씀.
+    peer = request.META.get("HTTP_X_REAL_IP") or request.META.get("REMOTE_ADDR")
+    # 오리진은 Cloudflare 를 거치지 않고도 접근 가능하므로 피어가 Cloudflare 일 때만 CF-Connecting-IP 를 신뢰.
+    if _is_cloudflare_ip(peer) and (cf_connecting_ip := request.META.get("HTTP_CF_CONNECTING_IP")):
+        return cf_connecting_ip
+    return peer
 
 
 class PaymentHistoryViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):

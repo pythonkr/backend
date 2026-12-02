@@ -1,3 +1,5 @@
+import ipaddress
+
 import pytest
 from core.const.shop_error_messages import PortOneWebhookFailureCode
 from core.external_apis.portone.client import PortOneException
@@ -11,6 +13,14 @@ from shop.payment_history.models import PaymentHistory, PaymentHistoryStatus, Pa
 from shop.test.helpers import make_portone_payment_info, make_webhook_payload
 
 _NON_WHITELISTED_IP = "5.6.7.8"
+_NGINX_CONTAINER_IP = "172.18.0.34"
+_CLOUDFLARE_EDGE_IP = "198.51.100.7"
+
+
+@pytest.fixture(autouse=True)
+def _cloudflare_networks():
+    with override_settings(CLOUDFLARE_IP_NETWORKS=(ipaddress.ip_network("198.51.100.0/24"),)):
+        yield
 
 
 def _post_webhook(
@@ -19,6 +29,7 @@ def _post_webhook(
     ip: str | None = None,
     xff: str | None = None,
     x_real_ip: str | None = None,
+    cf_connecting_ip: str | None = None,
     status: str = "paid",
     imp_uid: str = "imp_x",
 ) -> Response:
@@ -29,6 +40,8 @@ def _post_webhook(
         meta["HTTP_X_FORWARDED_FOR"] = xff
     if x_real_ip is not None:
         meta["HTTP_X_REAL_IP"] = x_real_ip
+    if cf_connecting_ip is not None:
+        meta["HTTP_CF_CONNECTING_IP"] = cf_connecting_ip
     return APIClient().post(
         path=reverse("v1:payment_histories-list"),
         data=make_webhook_payload(merchant_uid=merchant_uid, status=status, imp_uid=imp_uid),
@@ -82,16 +95,17 @@ def test_ip_allowlist_respects_debug_bypass(
 @pytest.mark.parametrize(
     "post_kwargs",
     [
-        # 테스트 환경에서 REMOTE_ADDR 만 직접 지정 (프록시 없음).
+        # 프록시 없음.
         {"ip": WEBHOOK_WHITELISTED_IP},
-        # nginx 뒤 운영: REMOTE_ADDR 은 nginx 컨테이너 IP, 실제 IP 는 X-Forwarded-For 만.
-        {"ip": _NON_WHITELISTED_IP, "xff": WEBHOOK_WHITELISTED_IP},
-        # 프록시가 X-Real-IP 만 채우는 변형.
-        {"ip": _NON_WHITELISTED_IP, "x_real_ip": WEBHOOK_WHITELISTED_IP},
-        # nginx 가 두 헤더 모두 채우는 일반적인 구성.
-        {"ip": _NON_WHITELISTED_IP, "xff": WEBHOOK_WHITELISTED_IP, "x_real_ip": WEBHOOK_WHITELISTED_IP},
-        # 다중 hop X-Forwarded-For — leftmost(원 클라이언트) 가 화이트리스트면 통과.
-        {"ip": _NON_WHITELISTED_IP, "xff": f"{WEBHOOK_WHITELISTED_IP}, 10.0.0.1, 10.0.0.2"},
+        # Cloudflare 를 거치지 않고 nginx 에 직접 연결.
+        {"ip": _NGINX_CONTAINER_IP, "x_real_ip": WEBHOOK_WHITELISTED_IP, "xff": WEBHOOK_WHITELISTED_IP},
+        # 운영 경로: Cloudflare → nginx → app.
+        {
+            "ip": _NGINX_CONTAINER_IP,
+            "x_real_ip": _CLOUDFLARE_EDGE_IP,
+            "cf_connecting_ip": WEBHOOK_WHITELISTED_IP,
+            "xff": f"{WEBHOOK_WHITELISTED_IP}, {_CLOUDFLARE_EDGE_IP}",
+        },
     ],
 )
 @pytest.mark.django_db
@@ -107,6 +121,34 @@ def test_accepts_request_from_whitelisted_ip(post_kwargs, mock_portone_find_paym
         status=PaymentHistoryStatus.completed,
         price=pending_order.first_paid_price,
     ).exists()
+
+
+@pytest.mark.parametrize(
+    "post_kwargs",
+    [
+        # Cloudflare 경유 + 클라이언트가 X-Forwarded-For 맨 앞에 화이트리스트 IP 를 끼워 넣음.
+        {
+            "ip": _NGINX_CONTAINER_IP,
+            "x_real_ip": _CLOUDFLARE_EDGE_IP,
+            "cf_connecting_ip": _NON_WHITELISTED_IP,
+            "xff": f"{WEBHOOK_WHITELISTED_IP}, {_NON_WHITELISTED_IP}, {_CLOUDFLARE_EDGE_IP}",
+        },
+        # 오리진 직접 연결 + CF-Connecting-IP 위조.
+        {"ip": _NGINX_CONTAINER_IP, "x_real_ip": _NON_WHITELISTED_IP, "cf_connecting_ip": WEBHOOK_WHITELISTED_IP},
+        {"ip": _NGINX_CONTAINER_IP, "x_real_ip": "unknown", "cf_connecting_ip": WEBHOOK_WHITELISTED_IP},
+        # X-Real-IP 없이 X-Forwarded-For 만 화이트리스트.
+        {"ip": _NON_WHITELISTED_IP, "xff": WEBHOOK_WHITELISTED_IP},
+    ],
+)
+@pytest.mark.django_db
+def test_rejects_spoofed_client_ip(post_kwargs, mock_portone_find_payment_info, order_factory):
+    pending_order = order_factory(status="prepared", is_ticket=False)
+    mock_portone_find_payment_info.return_value = make_portone_payment_info(order=pending_order)
+    response = _post_webhook(merchant_uid=pending_order.merchant_uid, **post_kwargs)
+    assert response.status_code == HTTP_403_FORBIDDEN
+    assert not PaymentWebhookEvent.objects.exists()
+    assert not PaymentHistory.objects.filter(order=pending_order).exists()
+    mock_portone_find_payment_info.assert_not_called()
 
 
 @pytest.mark.django_db
