@@ -2,6 +2,7 @@ import ipaddress
 import logging
 import typing
 
+from core.authz.route_toggle import RouteToggle, route_toggle
 from core.const.tag import OpenAPITag
 from core.logger.util.decorator import bad_response_slack_logger
 from django.conf import settings
@@ -34,7 +35,7 @@ def _get_client_ip(request: request.Request) -> str | None:
 class PaymentHistoryViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
     queryset = PaymentHistory.objects.all()
     serializer_class = PortOneV1WebhookRequestSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [route_toggle(RouteToggle.PAYMENT_WEBHOOK), permissions.AllowAny]
 
     @extend_schema(
         summary="PortOne 결제 Webhook",

@@ -2,6 +2,7 @@ from collections.abc import Callable
 from re import compile
 from typing import Any
 
+from core.authz.route_toggle import RouteToggle, route_toggle
 from core.const.scancode import SCANCODE_ERROR_GUIDE, SCANCODE_MESSAGES
 from core.const.tag import OpenAPITag
 from core.negotiation import IgnoreClientContentNegotiation
@@ -90,7 +91,7 @@ _SCANCODE_REGEX = compile(rf"^(?P<prefix>{'|'.join(_DISPATCH)}):(?P<short_id>[A-
 class ScanCodeViewSet(viewsets.GenericViewSet):
     queryset = Order.objects.none()  # router 등록용 placeholder — 실제 lookup 은 token 으로.
     serializer_class = None
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [route_toggle(RouteToggle.EVENT_SEASON), permissions.AllowAny]
     authentication_classes: list = []
     renderer_classes = [renderers.TemplateHTMLRenderer]
     content_negotiation_class = IgnoreClientContentNegotiation  # 스캐너 인앱 브라우저 Accept 로 406 이 나가지 않도록.

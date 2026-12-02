@@ -1,4 +1,5 @@
 from admin_api.views.cms import DomainGroupAdminViewSet, PageAdminViewSet, SitemapAdminViewSet
+from admin_api.views.constance import ConstanceConfigAdminViewSet
 from admin_api.views.dashboard import DashboardChartAdminViewSet
 from admin_api.views.document import DocumentTemplateAdminViewSet, IssuedDocumentAdminViewSet
 from admin_api.views.event.event import EventAdminViewSet
@@ -151,6 +152,9 @@ admin_internal_api_router.register(
 admin_dashboard_router = routers.SimpleRouter()
 admin_dashboard_router.register("charts", DashboardChartAdminViewSet, basename="admin-dashboard-chart")
 
+admin_constance_router = routers.SimpleRouter()
+admin_constance_router.register("config", ConstanceConfigAdminViewSet, basename="admin-constance-config")
+
 admin_allauth_router = routers.SimpleRouter()
 admin_allauth_router.register("socialapp", SocialAppAdminViewSet, basename="admin-social-app")
 admin_allauth_router.register("socialaccount", SocialAccountAdminViewSet, basename="admin-social-account")
@@ -169,6 +173,7 @@ urlpatterns = [
     path("document/", include(admin_document_router.urls)),
     path("dashboard/", include(admin_dashboard_router.urls)),
     path("allauth/", include(admin_allauth_router.urls)),
+    path("constance/", include(admin_constance_router.urls)),
     path(
         "proxy/",
         include(

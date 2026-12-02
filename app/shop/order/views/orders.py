@@ -1,6 +1,7 @@
 import typing
 from urllib.parse import urljoin
 
+from core.authz.route_toggle import RouteToggle, route_toggle
 from core.const.regex import UUID_V4_PATTERN
 from core.const.shop_error_messages import CartNotOrderableErrorMessages
 from core.const.tag import OpenAPITag
@@ -13,7 +14,7 @@ from document.models import DocumentTemplate, IssuedDocument
 from drf_spectacular.openapi import OpenApiParameter, OpenApiTypes
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from drf_standardized_errors.openapi_serializers import ErrorResponse403Serializer, ValidationErrorResponseSerializer
-from rest_framework import mixins, renderers, request, response, serializers, status, viewsets
+from rest_framework import mixins, permissions, renderers, request, response, serializers, status, viewsets
 from rest_framework.decorators import action
 from shop.order.models import CustomerInfo, Order, OrderProductRelation, OrderQuerySet
 from shop.order.serializers.dto import (
@@ -76,6 +77,11 @@ class OrderViewSet(
     lookup_value_regex = UUID_V4_PATTERN
     serializer_class = OrderDto
     queryset = Order.objects.select_related("customer_info")
+    permission_classes = [
+        route_toggle(RouteToggle.EVENT_SEASON, actions={"create", "create_single_product_order", "destroy"}),
+        route_toggle(RouteToggle.ORDER_HISTORY, actions={"list", "retrieve", "retrieve_receipt"}),
+        permissions.AllowAny,
+    ]
 
     def get_queryset(self) -> models.QuerySet[Order]:
         base_qs = typing.cast(OrderQuerySet, self.queryset)
@@ -285,6 +291,11 @@ class OrderProductViewSet(mixins.UpdateModelMixin, mixins.DestroyModelMixin, vie
     lookup_url_kwarg = "order_product_rel_id"
     serializer_class = OrderProductUpdateSerializer
     http_method_names = ["post", "patch", "delete", "head", "options"]
+    # issue_certificate 는 행사 후에도 필요.
+    permission_classes = [
+        route_toggle(RouteToggle.EVENT_SEASON, actions={"update", "partial_update", "modify_options", "destroy"}),
+        permissions.AllowAny,
+    ]
 
     def get_queryset(self) -> models.QuerySet[OrderProductRelation]:
         if not isinstance(self.request.user, UserExt):

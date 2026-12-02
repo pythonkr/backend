@@ -1,12 +1,13 @@
 import typing
 
+from core.authz.route_toggle import RouteToggle, route_toggle
 from core.const.tag import OpenAPITag
 from django.db import transaction
 from django.db.models import Exists, OuterRef, QuerySet
 from drf_spectacular.openapi import OpenApiParameter, OpenApiTypes
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from drf_standardized_errors.openapi_serializers import ErrorResponse403Serializer, ValidationErrorResponseSerializer
-from rest_framework import exceptions, mixins, request, response, status, viewsets
+from rest_framework import exceptions, mixins, permissions, request, response, status, viewsets
 from shop.order.models import Order, OrderProductRelation
 from shop.order.serializers.dto import OrderDto
 from shop.payment_history.models import PaymentHistory
@@ -26,6 +27,7 @@ from user.models import UserExt
 )
 class CartViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = OrderDto
+    permission_classes = [route_toggle(RouteToggle.EVENT_SEASON), permissions.AllowAny]
 
     def get_queryset(self) -> QuerySet[Order]:
         if not isinstance(self.request.user, UserExt):
@@ -77,6 +79,7 @@ class CartViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 class CartProductViewSet(mixins.CreateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     lookup_url_kwarg = "order_product_rel_id"
     serializer_class = ProductOrderableCheckSerializer
+    permission_classes = [route_toggle(RouteToggle.EVENT_SEASON), permissions.AllowAny]
 
     def get_queryset(self) -> QuerySet[OrderProductRelation]:
         queryset = self._base_queryset()

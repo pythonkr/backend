@@ -1,6 +1,7 @@
 import functools
 
 from core.authz import IsSuperUser
+from core.authz.route_toggle import RouteToggle, route_toggle
 from core.const.tag import OpenAPITag
 from core.pagination import AdminPagination
 from django.db import models, transaction
@@ -31,6 +32,7 @@ from shop.payment_history.models import PaymentHistory
 from shop.serializers.refund import OrderProductRefundSerializer, OrderTotalRefundSerializer
 
 NO_DESK_CONFIG_MESSAGE = "오늘 적용되는 등록 데스크 설정이 없습니다."
+_DESK_PERMISSIONS = [IsSuperUser, route_toggle(RouteToggle.EVENT_SEASON)]
 
 
 class CurrentDeskConfigMixin:
@@ -66,7 +68,7 @@ class RequiredFilterMixin:
     ensure_csrf_cookie, name="dispatch"
 )  # 4xx 응답에도 CSRF 쿠키를 실어야 로그인 후 곧바로 PATCH/DELETE 를 보낼 수 있음
 class RegistrationDeskViewSet(CurrentDeskConfigMixin, viewsets.ViewSet):
-    permission_classes = [IsSuperUser]
+    permission_classes = _DESK_PERMISSIONS
 
     @extend_schema(
         summary="세션 조회",
@@ -160,7 +162,7 @@ class RegistrationDeskOrderViewSet(
     filterset_class = RegistrationDeskOrderFilterSet
     serializer_class = RegistrationDeskOrderSerializer
     pagination_class = AdminPagination
-    permission_classes = [IsSuperUser]
+    permission_classes = _DESK_PERMISSIONS
     http_method_names = ["get", "patch", "delete"]
     required_filter_params = ("keywords", "order_id", "order_product_relation_id", "user_unique_id")
 
@@ -233,7 +235,7 @@ class RegistrationDeskOrderProductViewSet(
     serializer_class = RegistrationDeskOrderProductSerializer
     filterset_class = RegistrationDeskOrderProductFilterSet
     pagination_class = AdminPagination
-    permission_classes = [IsSuperUser]
+    permission_classes = _DESK_PERMISSIONS
     required_filter_params = ("order_product_relation_id", "scancode")
     exclusive_filter_params = True
 

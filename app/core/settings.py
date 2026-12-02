@@ -158,7 +158,6 @@ INSTALLED_APPS = [
     "participant_portal_api",
     "external_api",
     "external_api.google_oauth2",
-    "well_known",
     # django-constance
     "constance",
 ]
@@ -237,8 +236,15 @@ if env.str("LEGACY_DATABASE_NAME", default=""):
 
 # Constance Settings
 CONSTANCE_BACKEND = "constance.backends.database.DatabaseBackend"
-CONSTANCE_CONFIG: dict[str, tuple[int, str]] = {
+CONSTANCE_CONFIG: dict[str, tuple[bool, str]] = {
     "DEBUG_COLLECT_SESSION_DATA": (False, "디버깅용 - 세션 데이터 수집 여부"),
+    # core.authz.route_toggle.RouteToggle
+    "EVENT_SEASON_ROUTES_ENABLED": (
+        True,
+        "행사 기간 전용 기능 (장바구니·주문 생성·사용자 환불·참가자 정보 수정·QR 스캔·등록 데스크)",
+    ),
+    "PAYMENT_WEBHOOK_ENABLED": (True, "PortOne 결제 웹훅 수신"),
+    "ORDER_HISTORY_ENABLED": (True, "주문 내역·상세·영수증 조회"),
 }
 
 

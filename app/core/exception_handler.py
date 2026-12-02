@@ -2,7 +2,10 @@ from logging import getLogger
 
 from django.db import IntegrityError
 from drf_standardized_errors.handler import ExceptionHandler
+from opentelemetry import trace
+from opentelemetry.trace import StatusCode
 from rest_framework import exceptions, status
+from rest_framework.response import Response
 
 logger = getLogger(__name__)
 
@@ -25,6 +28,14 @@ class DBConstraintExceptionHandler(ExceptionHandler):
             logger.warning("DB constraint violation: %s", exc)
             return converted
         return super().convert_known_exceptions(exc)
+
+    def report_exception(self, exc: exceptions.APIException, response: Response) -> None:
+        if not getattr(exc, "report_as_server_error", True):
+            # 의도된 5xx 라 Slack·Sentry·트레이스 에러 알림 제외 (_has_been_logged 는 Django 내부 플래그).
+            response._has_been_logged = True  # type: ignore[attr-defined]
+            trace.get_current_span().set_status(StatusCode.OK)
+            return
+        super().report_exception(exc, response)
 
     @staticmethod
     def _convert_integrity_error(exc: IntegrityError) -> exceptions.APIException | None:

@@ -39,6 +39,7 @@ class OpenAPITag:
     ADMIN_DOCUMENT = "Admin > Document"
     ADMIN_REGISTRATION_DESK = "Admin > 등록 데스크"
     ADMIN_DASHBOARD = "Admin > Dashboard"
+    ADMIN_CONSTANCE = "Admin > Constance"
 
     PARTICIPANT_PORTAL_USER = "Participant Portal > Sign-In & Sign-Out & My Profile"
     PARTICIPANT_PORTAL_PUBLIC_FILE = "Participant Portal > Public File"
