@@ -13,6 +13,7 @@ from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.instrumentation.requests import RequestsInstrumentor
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.metrics.view import ExplicitBucketHistogramAggregation, View
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -21,6 +22,12 @@ RoleType = Literal["api", "worker"]
 logger = logging.getLogger(__name__)
 
 _configured = False
+
+# SDK 기본 버킷(0~10000)은 ms 기준이라 초 단위 DB 지연이 한 칸에 몰림 — semconv 권장 경계로 지정.
+_DB_DURATION_VIEW = View(
+    instrument_name="db.client.operation.duration",
+    aggregation=ExplicitBucketHistogramAggregation([0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10]),
+)
 
 
 def _flag(name: str, default: bool) -> bool:
@@ -57,6 +64,7 @@ def configure_opentelemetry(role: RoleType) -> None:
                 MeterProvider(
                     resource=resource,
                     metric_readers=[PeriodicExportingMetricReader(OTLPMetricExporter())],
+                    views=[_DB_DURATION_VIEW],
                 )
             )
         DjangoInstrumentor().instrument()

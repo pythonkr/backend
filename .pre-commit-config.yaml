@@ -34,7 +34,7 @@ repos:
           - --max-line-length=120
           - --max-complexity=18
   - repo: https://github.com/psf/black
-    rev: 26.10.1
+    rev: 26.12.0
     hooks:
       - id: black
         language_version: python3.15
@@ -71,11 +71,11 @@ repos:
   #         - drf-standardized-errors
   #         - djangorestframework-stubs[compatible-mypy]
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.12
+    rev: 0.13.15
     hooks:
       - id: uv-lock
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       - id: ruff-check
         args:
