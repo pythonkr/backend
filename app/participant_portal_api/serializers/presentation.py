@@ -75,9 +75,10 @@ class PresentationPortalSerializer(ModificationAuditCreationPortalSerializer, se
         )
 
     def get_active_speaker_ids(self, instance) -> set[str] | None:
-        if (active_speakers := getattr(instance, "active_speakers", None)) is None:
+        # 수정 요청 미리보기의 fake instance(SimpleNamespace)는 거를 대상이 없다
+        if not isinstance(instance, Presentation):
             return None
-        return {str(speaker.id) for speaker in active_speakers}
+        return {str(speaker.id) for speaker in instance.active_speakers()}
 
     def to_representation(self, instance):
         result = super().to_representation(instance)
