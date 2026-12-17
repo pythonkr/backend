@@ -14,7 +14,8 @@ from rest_framework import status
 from rest_framework.test import APIClient
 from user.models import UserExt
 
-APPROVE_URL = "/v1/admin-api/participant_portal_api/modificationaudit/{audit_id}/approve/"
+ADMIN_URL = "/v1/admin-api/participant_portal_api/modificationaudit/"
+APPROVE_URL = ADMIN_URL + "{audit_id}/approve/"
 
 
 @contextmanager
@@ -103,3 +104,17 @@ def test_approve_presentation_audit_with_reordered_speakers(db, admin_client):
     speakers[0].refresh_from_db()
     assert speakers[0].biography_ko == "새 소개"
     assert set(presentation.speakers.values_list("id", flat=True)) == {speaker.pk for speaker in speakers}
+
+
+def test_admin_responses_include_requester(requester, superuser, admin_client):
+    audit = _request_profile_modification(requester, {"nickname_ko": "새한글이름"}, language="ko")
+
+    [listed] = admin_client.get(ADMIN_URL).json()["results"]
+    previewed = admin_client.get(f"{ADMIN_URL}{audit.id}/preview/").json()["modification_audit"]
+    with _acting_as(superuser):
+        approved = admin_client.patch(APPROVE_URL.format(audit_id=audit.id), data={}, format="json").json()
+
+    for body in (listed, previewed, approved):
+        assert requester.email in body["created_by"]
+    assert requester.email in listed["updated_by"]
+    assert superuser.email in approved["updated_by"]

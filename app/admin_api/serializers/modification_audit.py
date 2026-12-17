@@ -33,6 +33,8 @@ class ModificationAuditResponseAdminSerializer(JsonSchemaSerializer, serializers
         def get_app(self, obj: ModificationAudit) -> str:
             return type(obj.instance).__module__.split(".")[0]
 
+    created_by = serializers.StringRelatedField()
+    updated_by = serializers.StringRelatedField()
     comments = ModificationAuditCommentAdminSerializer(many=True, read_only=True)
     str_repr = serializers.CharField(source="__str__", read_only=True)
     instance = ModificationAuditResponseInstanceAdminSerializer(source="*", read_only=True)
@@ -43,7 +45,9 @@ class ModificationAuditResponseAdminSerializer(JsonSchemaSerializer, serializers
             "id",
             "status",
             "created_at",
+            "created_by",
             "updated_at",
+            "updated_by",
             "instance",
             "modification_data",
             "comments",
