@@ -162,7 +162,7 @@ class UserModificationAuditPreviewAdminSerializer(serializers.ModelSerializer):
 
         class Meta:
             model = UserExt
-            fields = ("id", "image_id", "email", "nickname_ko", "nickname_en")
+            fields = ("id", "username", "image_id", "email", "nickname_ko", "nickname_en")
 
     modification_audit = ModificationAuditResponseAdminSerializer(source="*")
     original = ModificationAuditPreviewUserAdminSerializer(source="fake_original_instance")

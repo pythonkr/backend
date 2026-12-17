@@ -128,6 +128,14 @@ def test_admin_responses_include_requester(requester, superuser, admin_client):
     assert "새한글이름" in approved["created_by"]
 
 
+def test_admin_user_preview_includes_username(requester, admin_client):
+    audit = _request_profile_modification(requester, {"nickname_ko": "새한글이름"}, language="ko")
+
+    body = admin_client.get(f"{ADMIN_URL}{audit.id}/preview/").json()
+
+    assert body["original"]["username"] == body["modified"]["username"] == requester.username
+
+
 def _assert_previews_match_openapi(audit: ModificationAudit, requester: UserExt, admin_client: APIClient) -> None:
     portal_client = APIClient()
     portal_client.force_authenticate(user=requester)
