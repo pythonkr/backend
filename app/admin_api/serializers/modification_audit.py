@@ -72,6 +72,8 @@ class ModificationAuditApprovalAdminSerializer(serializers.ModelSerializer):
             instance.status = ModificationAudit.Status.APPROVED
             instance.apply_modification()
             instance.save()
+            # 요청자 본인의 프로필이면 캐시된 값이 승인 전 상태
+            instance.refresh_from_db(fields=["created_by", "updated_by"])
 
         return instance
 

@@ -125,6 +125,7 @@ def test_admin_responses_include_requester(requester, superuser, admin_client):
         assert requester.email in body["created_by"]
     assert requester.email in listed["updated_by"]
     assert superuser.email in approved["updated_by"]
+    assert "새한글이름" in approved["created_by"]
 
 
 def _assert_previews_match_openapi(audit: ModificationAudit, requester: UserExt, admin_client: APIClient) -> None:
