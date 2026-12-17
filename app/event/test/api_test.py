@@ -2,6 +2,7 @@ import http
 from datetime import datetime
 
 import pytest
+from core.util.testutil import assert_matches_openapi
 from django.urls import reverse
 from event.models import Event
 from rest_framework.test import APIClient
@@ -40,7 +41,9 @@ def test_event_list_returns_active_events_latest_first(api_client: APIClient, tw
     assert response.status_code == http.HTTPStatus.OK
     data = response.json()
     assert [e["id"] for e in data] == [str(new.id), str(old.id)]  # Meta ordering: 최신 우선
-    assert set(data[0]) == {"id", "name", "slogan", "description", "event_start_at", "event_end_at"}
+    assert set(data[0]) == {"id", "name", "logo", "slogan", "description", "event_start_at", "event_end_at"}
+    assert data[0]["logo"] is None  # 로고가 없어도 키는 빠지지 않는다.
+    assert_matches_openapi(response, "/v1/event/")
 
 
 @pytest.mark.django_db

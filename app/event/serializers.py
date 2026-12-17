@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 
 class EventSerializer(serializers.ModelSerializer):
-    logo = serializers.FileField(source="logo.file", read_only=True)
+    logo = serializers.FileField(source="logo.file", read_only=True, allow_null=True)
 
     class Meta:
         model = Event

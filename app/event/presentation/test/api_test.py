@@ -3,6 +3,7 @@ import urllib.parse
 from datetime import datetime
 
 import pytest
+from core.util.testutil import assert_matches_openapi
 from django.urls import reverse
 from event.models import Event
 from event.presentation.models import Presentation, PresentationType
@@ -160,3 +161,19 @@ def test_speaker_image_is_null_without_any_image(
     assert create_presentation_set.user.image is None
 
     assert _get_speaker_image(api_client) is None
+
+
+@pytest.mark.django_db
+def test_presentation_without_nickname_and_event_logo_matches_openapi(
+    api_client: APIClient, create_presentation_set: PresentationTestEntity
+):
+    user = create_presentation_set.user
+    user.nickname_ko = user.nickname_en = None
+    user.save()
+
+    response = api_client.get(reverse("v1:presentation-detail", kwargs={"pk": create_presentation_set.presentation.id}))
+
+    body = response.json()
+    assert [speaker["nickname"] for speaker in body["speakers"]] == [None]
+    assert body["presentation_type"]["event"]["logo"] is None
+    assert_matches_openapi(response, "/v1/event/presentation/{id}/")
