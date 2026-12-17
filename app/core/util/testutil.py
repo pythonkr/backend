@@ -18,22 +18,18 @@ def to_json(data) -> dict | list:
 
 
 def _openapi_to_json_schema(node: Any) -> Any:
-    """OpenAPI 3.0 의 `nullable` 을 JSON Schema 표현으로 변환.
-
-    format 은 검증하지 않아 `oneOf: [uri, 빈 문자열]` 에 빈 값이 둘 다 맞으므로 oneOf 는 anyOf 로 완화한다.
-    """
     if isinstance(node, list):
         return [_openapi_to_json_schema(item) for item in node]
     if not isinstance(node, dict):
         return node
+    # format 을 검증하지 않아 oneOf 는 중복으로 맞을 수 있음
     converted = {"anyOf" if k == "oneOf" else k: _openapi_to_json_schema(v) for k, v in node.items() if k != "nullable"}
     return {"anyOf": [converted, {"type": "null"}]} if node.get("nullable") is True else converted
 
 
-def assert_matches_openapi(response, path: str) -> None:
-    """실제 응답 본문이 OpenAPI 문서의 선언과 맞는지 검증. `path` 는 문서에 나오는 경로 템플릿."""
+def assert_matches_openapi(response, path_template: str) -> None:
     spec = APIClient().get("/api/schema/v1/", HTTP_ACCEPT="application/json").json()
-    operation = spec["paths"][path][response.request["REQUEST_METHOD"].lower()]
+    operation = spec["paths"][path_template][response.request["REQUEST_METHOD"].lower()]
     schema = operation["responses"][str(response.status_code)]["content"]["application/json"]["schema"]
     validator = Draft202012Validator(_openapi_to_json_schema({**schema, "components": spec["components"]}))
     if error := best_match(validator.iter_errors(response.json())):

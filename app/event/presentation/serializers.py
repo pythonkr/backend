@@ -32,7 +32,7 @@ class PresentationBookmarkRequestSerializer(serializers.Serializer):
         return PresentationBookmark.objects.get_or_create(**validated_data)
 
 
-@extend_schema_serializer(many=False)  # list 액션이지만 객체 하나를 응답
+@extend_schema_serializer(many=False)  # list 액션이지만 객체 응답
 class PresentationBookmarkListResponseSerializer(serializers.Serializer):
     presentation_ids = serializers.ListField(child=serializers.UUIDField())
 

@@ -23,7 +23,6 @@ class BackendAutoSchema(AutoSchema):
 
     def _map_serializer_field(self, field, direction, bypass_extensions=False):
         schema = super()._map_serializer_field(field, direction, bypass_extensions)
-        # x-* 는 입력 폼용 힌트라 다른 모델을 거치는 source(`user.nickname`)에는 붙이지 않는다.
         if isinstance(schema, dict) and "$ref" not in schema and "." not in (getattr(field, "source", None) or ""):
             if model_field := self._model_field_for(field):
                 schema = {**schema, **self._model_field_extensions(model_field)}
@@ -31,13 +30,12 @@ class BackendAutoSchema(AutoSchema):
 
     def _get_serializer_field_meta(self, field, direction):
         meta = super()._get_serializer_field_meta(field, direction)
-        # DRF 는 필드 종류나 allow_null 과 무관하게 값이 None 이면 null 을 내려준다.
-        # to-many 역참조는 null=True 로 보이지만 실제 응답은 배열이라 제외.
+        # DRF 는 allow_null 과 무관하게 None 을 null 로 응답
         if (
             direction == "response"
             and (model_field := self._model_field_for(field))
             and model_field.null
-            and not (model_field.one_to_many or model_field.many_to_many)
+            and not (model_field.one_to_many or model_field.many_to_many)  # 역참조는 항상 null=True
         ):
             meta["nullable"] = True
         return meta

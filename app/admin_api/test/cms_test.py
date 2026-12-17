@@ -484,9 +484,6 @@ def test_sitemap_admin_filter_by_domain_group(api_client, superuser):
     assert {r["id"] for r in rows} == {str(sitemap_a.id)}
 
 
-# ---- Page sections ----------------------------------------------------------
-
-
 @pytest.mark.django_db
 def test_page_section_endpoints_return_plain_array(api_client, page):
     Section.objects.create(page=page, order=0, body="")
