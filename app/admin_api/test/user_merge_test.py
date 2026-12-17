@@ -2,6 +2,7 @@ import http
 
 import pytest
 from allauth.account.models import EmailAddress
+from core.util.testutil import assert_matches_openapi
 from django.urls import reverse
 from rest_framework.test import APIClient
 from shop.order.models import Order
@@ -96,6 +97,7 @@ def test_create_merges_and_repoints(api_client, superuser, source_user, target_u
     assert body["target"]["id"] == target_user.id
     assert body["is_self_merge"] is False
     assert superuser.email in body["created_by"]  # StringRelatedField → str(UserExt)
+    assert_matches_openapi(response, "/v1/admin-api/user/usermergehistory/")
     assert body["reverted_at"] is None
 
     # Order 는 라우트 컨벤션상 shop/order.

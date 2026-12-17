@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime
 
 import pytest
+from core.util.testutil import assert_matches_openapi
 from django.urls import reverse
 from event.models import Event
 from event.presentation.models import Presentation, PresentationBookmark, PresentationType
@@ -138,6 +139,7 @@ class TestBookmarkList:
         assert response.status_code == http.HTTPStatus.OK
         returned_ids = set(response.json()["presentation_ids"])
         assert returned_ids == {str(presentation.id), str(presentation_2.id)}
+        assert_matches_openapi(response, "/v1/events/{event_id}/presentation-bookmarks/")
 
     @pytest.mark.django_db
     def test_filters_by_event_id(

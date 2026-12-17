@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 from core.const.shop_error_messages import ProductNotOrderableErrorMessages
-from core.util.testutil import to_json
+from core.util.testutil import assert_matches_openapi, to_json
 from django import db
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
@@ -30,6 +30,7 @@ def test_cart_returns_empty_dict_when_user_has_no_cart(customer_client):
     response = CartApi(http_client=customer_client).list()
     assert response.status_code == HTTP_200_OK
     assert response.json() == {}
+    assert_matches_openapi(response, "/v1/shop/orders/cart/")
 
 
 @pytest.mark.django_db
@@ -38,6 +39,7 @@ def test_cart_returns_order_dto_when_cart_exists(customer_client, order_factory)
     response = CartApi(http_client=customer_client).list()
     assert response.status_code == HTTP_200_OK
     assert response.json() == to_json(OrderDto(instance=pending_order).data)
+    assert_matches_openapi(response, "/v1/shop/orders/cart/")
 
 
 @pytest.mark.django_db
@@ -67,6 +69,7 @@ def test_cart_add_product_appends_to_existing_unpaid_cart(customer_client, custo
     )
     assert response.status_code == HTTP_201_CREATED
     assert OrderProductRelation.objects.filter(order=existing_cart, product=ticket_product).exists()
+    assert_matches_openapi(response, "/v1/shop/orders/cart/products/")
 
 
 @pytest.mark.django_db

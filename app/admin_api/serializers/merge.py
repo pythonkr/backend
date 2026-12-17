@@ -11,15 +11,19 @@ from user.models.merge import MergeError, UserMergeHistory, UserMergeObject
 
 
 class UserMergeHistoryListAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
-    class UserExtSerializer(serializers.ModelSerializer):
+    class UserMergeHistoryUserAdminSerializer(serializers.ModelSerializer):
         str_repr = serializers.CharField(source="__str__", read_only=True)
 
         class Meta:
             model = UserExt
             fields = ("id", "username", "email", "nickname", "is_active", "str_repr")
 
-    source = PrimaryKeyRelatedSerializerField(queryset=UserExt.objects.all(), serializer=UserExtSerializer)
-    target = PrimaryKeyRelatedSerializerField(queryset=UserExt.objects.all(), serializer=UserExtSerializer)
+    source = PrimaryKeyRelatedSerializerField(
+        queryset=UserExt.objects.all(), serializer=UserMergeHistoryUserAdminSerializer
+    )
+    target = PrimaryKeyRelatedSerializerField(
+        queryset=UserExt.objects.all(), serializer=UserMergeHistoryUserAdminSerializer
+    )
     is_self_merge = serializers.BooleanField(read_only=True)
 
     class Meta:

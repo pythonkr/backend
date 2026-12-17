@@ -42,7 +42,17 @@ class ModificationAuditAdminViewSet(JsonSchemaMixin, mixins.ListModelMixin):
         .select_related_with_user()
     )
 
-    @utils.extend_schema(tags=[OpenAPITag.ADMIN_MODIFICATION_AUDIT])
+    @utils.extend_schema(
+        tags=[OpenAPITag.ADMIN_MODIFICATION_AUDIT],
+        responses={
+            status.HTTP_200_OK: utils.PolymorphicProxySerializer(
+                component_name="ModificationAuditPreviewAdmin",
+                serializers=list(MODEL_SERIALIZER_MAP.values()),
+                resource_type_field_name=None,
+            ),
+            status.HTTP_400_BAD_REQUEST: ValidationErrorResponseSerializer,
+        },
+    )
     @decorators.action(detail=True, methods=["get"], url_path="preview")
     def preview_modification_audit(self, request: request.Request, *args: tuple, **kwargs: dict) -> response.Response:
         audit: ModificationAudit = self.get_object()

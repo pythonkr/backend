@@ -103,7 +103,7 @@ class PageAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet)
         )
 
     @extend_schema(tags=[OpenAPITag.ADMIN_CMS], responses={status.HTTP_200_OK: SectionAdminSerializer(many=True)})
-    @decorators.action(detail=True, methods=["get"], url_path="section")
+    @decorators.action(detail=True, methods=["get"], url_path="section", pagination_class=None, filter_backends=[])
     def list_sections(self, request: request.Request, *args: tuple, **kwargs: dict) -> response.Response:
         if not (page_id := kwargs.get("pk")):
             return self._response_section_validation_error("페이지 ID가 제공되지 않았습니다.")
@@ -127,7 +127,9 @@ class PageAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet)
             status.HTTP_400_BAD_REQUEST: ValidationErrorResponseSerializer,
         },
     )
-    @decorators.action(detail=True, methods=["put"], url_path="section/bulk-update")
+    @decorators.action(
+        detail=True, methods=["put"], url_path="section/bulk-update", pagination_class=None, filter_backends=[]
+    )
     @transaction.atomic
     def bulk_update_sections(self, request: request.Request, *args: tuple, **kwargs: dict) -> response.Response:
         if not (page_id := kwargs.get("pk")):

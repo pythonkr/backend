@@ -2,10 +2,11 @@ import typing
 
 from core.authz.route_toggle import RouteToggle, route_toggle
 from core.const.tag import OpenAPITag
+from core.openapi.serializer_extension import EmptyObjectSerializer
 from django.db import transaction
 from django.db.models import Exists, OuterRef, QuerySet
 from drf_spectacular.openapi import OpenApiParameter, OpenApiTypes
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import PolymorphicProxySerializer, extend_schema, extend_schema_view
 from drf_standardized_errors.openapi_serializers import ErrorResponse403Serializer, ValidationErrorResponseSerializer
 from rest_framework import exceptions, mixins, permissions, request, response, status, viewsets
 from shop.order.models import Order, OrderProductRelation
@@ -20,7 +21,12 @@ from user.models import UserExt
         summary="장바구니 정보 조회",
         tags=[OpenAPITag.SHOP_CART],
         responses={
-            status.HTTP_200_OK: OrderDto,
+            status.HTTP_200_OK: PolymorphicProxySerializer(
+                component_name="CartResponse",
+                serializers=[OrderDto, EmptyObjectSerializer],
+                resource_type_field_name=None,
+                many=False,
+            ),
             status.HTTP_403_FORBIDDEN: ErrorResponse403Serializer,
         },
     ),
@@ -54,7 +60,7 @@ class CartViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         summary="장바구니에 상품 추가",
         tags=[OpenAPITag.SHOP_CART],
         responses={
-            status.HTTP_201_CREATED: ProductOrderableCheckSerializer(many=True),
+            status.HTTP_201_CREATED: ProductOrderableCheckSerializer,
             status.HTTP_400_BAD_REQUEST: ValidationErrorResponseSerializer,
             status.HTTP_403_FORBIDDEN: ErrorResponse403Serializer,
         },

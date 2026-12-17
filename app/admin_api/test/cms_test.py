@@ -2,6 +2,7 @@ import http
 
 import pytest
 from cms.models import DomainGroup, Page, Section, Sitemap
+from core.util.testutil import assert_matches_openapi
 from django.db import IntegrityError
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -481,3 +482,27 @@ def test_sitemap_admin_filter_by_domain_group(api_client, superuser):
     assert response.status_code == http.HTTPStatus.OK
     rows = response.json()["results"]
     assert {r["id"] for r in rows} == {str(sitemap_a.id)}
+
+
+# ---- Page sections ----------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_page_section_endpoints_return_plain_array(api_client, page):
+    Section.objects.create(page=page, order=0, body="")
+
+    response = api_client.get(reverse("v1:admin-page-list-sections", kwargs={"pk": page.id}))
+    assert response.status_code == http.HTTPStatus.OK
+    assert len(response.json()) == 1
+    assert_matches_openapi(response, "/v1/admin-api/cms/page/{id}/section/")
+
+    response = api_client.put(
+        reverse("v1:admin-page-bulk-update-sections", kwargs={"pk": page.id}),
+        data={
+            "sections": [{"order": 0, "body_ko": "가", "body_en": "a"}, {"order": 1, "body_ko": "나", "body_en": "b"}]
+        },
+        format="json",
+    )
+    assert response.status_code == http.HTTPStatus.OK, response.json()
+    assert [row["body_ko"] for row in response.json()] == ["가", "나"]
+    assert_matches_openapi(response, "/v1/admin-api/cms/page/{id}/section/bulk-update/")

@@ -3,12 +3,14 @@ from types import SimpleNamespace
 
 import pytest
 from core.util.django_orm import model_to_identifier
+from core.util.testutil import assert_matches_openapi
 from core.util.thread_local import thread_local
 from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import override
 from event.presentation.models import Presentation, PresentationSpeaker
 from model_bakery import baker
 from participant_portal_api.models import ModificationAudit
+from participant_portal_api.serializers.presentation import PresentationPortalSerializer
 from participant_portal_api.serializers.user import UserPortalSerializer
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -16,6 +18,7 @@ from user.models import UserExt
 
 ADMIN_URL = "/v1/admin-api/participant_portal_api/modificationaudit/"
 APPROVE_URL = ADMIN_URL + "{audit_id}/approve/"
+PORTAL_URL = "/v1/participant-portal/modification-audit/"
 
 
 @contextmanager
@@ -48,8 +51,12 @@ def admin_client(superuser) -> APIClient:
 
 
 def _request_profile_modification(requester: UserExt, payload: dict, language: str) -> ModificationAudit:
+    return _request_modification(UserPortalSerializer, requester, requester, payload, language)
+
+
+def _request_modification(serializer_class, instance, requester, payload: dict, language: str) -> ModificationAudit:
     with override(language), _acting_as(requester):
-        serializer = UserPortalSerializer(instance=requester, data=payload, partial=True)
+        serializer = serializer_class(instance=instance, data=payload, partial=True)
         assert serializer.is_valid(), serializer.errors
         serializer.save()
 
@@ -118,3 +125,31 @@ def test_admin_responses_include_requester(requester, superuser, admin_client):
         assert requester.email in body["created_by"]
     assert requester.email in listed["updated_by"]
     assert superuser.email in approved["updated_by"]
+
+
+def _assert_previews_match_openapi(audit: ModificationAudit, requester: UserExt, admin_client: APIClient) -> None:
+    portal_client = APIClient()
+    portal_client.force_authenticate(user=requester)
+
+    for client, base_url in ((admin_client, ADMIN_URL), (portal_client, PORTAL_URL)):
+        response = client.get(f"{base_url}{audit.id}/preview/")
+        assert response.status_code == status.HTTP_200_OK, response.data
+        assert_matches_openapi(response, base_url + "{id}/preview/")
+
+
+def test_user_preview_matches_openapi_even_without_nickname(requester, admin_client):
+    requester.nickname_ko = requester.nickname_en = None
+    requester.save()
+    audit = _request_profile_modification(requester, {"nickname_ko": "새한글이름"}, language="ko")
+
+    _assert_previews_match_openapi(audit, requester, admin_client)
+
+
+def test_presentation_preview_matches_openapi(requester, admin_client):
+    presentation = baker.make(Presentation, title_ko="이전 제목")
+    baker.make(PresentationSpeaker, presentation=presentation, user=requester)
+    audit = _request_modification(
+        PresentationPortalSerializer, presentation, requester, {"title_ko": "새 제목"}, language="ko"
+    )
+
+    _assert_previews_match_openapi(audit, requester, admin_client)

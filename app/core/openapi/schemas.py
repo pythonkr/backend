@@ -1,4 +1,5 @@
 from core.openapi.filter_extension import DjangoFilterExtension  # noqa: F401  drf-spectacular 확장 등록
+from core.openapi.serializer_extension import EmptyObjectSerializer  # noqa: F401  drf-spectacular 확장 등록
 from core.openapi.ui_hints import ui_hints_for_model_field
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models.fields.related import ForeignKey, ManyToManyField
@@ -22,9 +23,24 @@ class BackendAutoSchema(AutoSchema):
 
     def _map_serializer_field(self, field, direction, bypass_extensions=False):
         schema = super()._map_serializer_field(field, direction, bypass_extensions)
-        if isinstance(schema, dict) and "$ref" not in schema and (model_field := self._model_field_for(field)):
-            schema = {**schema, **self._model_field_extensions(model_field)}
+        # x-* 는 입력 폼용 힌트라 다른 모델을 거치는 source(`user.nickname`)에는 붙이지 않는다.
+        if isinstance(schema, dict) and "$ref" not in schema and "." not in (getattr(field, "source", None) or ""):
+            if model_field := self._model_field_for(field):
+                schema = {**schema, **self._model_field_extensions(model_field)}
         return schema
+
+    def _get_serializer_field_meta(self, field, direction):
+        meta = super()._get_serializer_field_meta(field, direction)
+        # DRF 는 필드 종류나 allow_null 과 무관하게 값이 None 이면 null 을 내려준다.
+        # to-many 역참조는 null=True 로 보이지만 실제 응답은 배열이라 제외.
+        if (
+            direction == "response"
+            and (model_field := self._model_field_for(field))
+            and model_field.null
+            and not (model_field.one_to_many or model_field.many_to_many)
+        ):
+            meta["nullable"] = True
+        return meta
 
     @staticmethod
     def _model_field_extensions(model_field) -> dict:
@@ -46,12 +62,18 @@ class BackendAutoSchema(AutoSchema):
     def _model_field_for(field):
         model = getattr(getattr(field.parent, "Meta", None), "model", None)
         source = getattr(field, "source", None) or getattr(field, "field_name", None)
-        if model is None or not source or "." in source or source == "*":
+        if not source:
             return None
-        try:
-            return model._meta.get_field(source)
-        except FieldDoesNotExist:
-            return None
+        model_field = None
+        for name in source.split("."):
+            if model is None:
+                return None
+            try:
+                model_field = model._meta.get_field(name)
+            except FieldDoesNotExist:
+                return None
+            model = model_field.related_model
+        return model_field
 
 
 def build_html_responses(names: list[str], status_code: int = status.HTTP_200_OK) -> dict[int, OpenApiResponse]:

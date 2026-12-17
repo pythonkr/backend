@@ -107,14 +107,14 @@ class ModificationAuditRejectionAdminSerializer(serializers.ModelSerializer):
 
 
 class PresentationModificationAuditPreviewAdminSerializer(serializers.ModelSerializer):
-    class PresentationSerializer(serializers.ModelSerializer):
-        class PresentationSpeakerSerializer(serializers.ModelSerializer):
-            class UserSerializer(serializers.ModelSerializer):
+    class ModificationAuditPreviewPresentationAdminSerializer(serializers.ModelSerializer):
+        class ModificationAuditPreviewPresentationSpeakerAdminSerializer(serializers.ModelSerializer):
+            class ModificationAuditPreviewPresentationSpeakerUserAdminSerializer(serializers.ModelSerializer):
                 class Meta:
                     model = UserExt
                     fields = ("id", "nickname_ko", "nickname_en")
 
-            user = UserSerializer()
+            user = ModificationAuditPreviewPresentationSpeakerUserAdminSerializer()
             image_id = serializers.CharField(source="image.id", allow_null=True, required=False)
 
             class Meta:
@@ -124,7 +124,7 @@ class PresentationModificationAuditPreviewAdminSerializer(serializers.ModelSeria
         type = serializers.CharField(source="type.name_ko")
         categories = serializers.SerializerMethodField()
         image_id = serializers.CharField(source="image.id", allow_null=True, required=False)
-        speakers = PresentationSpeakerSerializer(many=True)
+        speakers = ModificationAuditPreviewPresentationSpeakerAdminSerializer(many=True)
 
         class Meta:
             model = Presentation
@@ -146,8 +146,8 @@ class PresentationModificationAuditPreviewAdminSerializer(serializers.ModelSeria
             return [cat.name_ko for cat in obj.categories]
 
     modification_audit = ModificationAuditResponseAdminSerializer(source="*")
-    original = PresentationSerializer(source="fake_original_instance")
-    modified = PresentationSerializer(source="fake_modified_instance")
+    original = ModificationAuditPreviewPresentationAdminSerializer(source="fake_original_instance")
+    modified = ModificationAuditPreviewPresentationAdminSerializer(source="fake_modified_instance")
 
     class Meta:
         model = ModificationAudit
@@ -155,7 +155,7 @@ class PresentationModificationAuditPreviewAdminSerializer(serializers.ModelSeria
 
 
 class UserModificationAuditPreviewAdminSerializer(serializers.ModelSerializer):
-    class UserSerializer(serializers.ModelSerializer):
+    class ModificationAuditPreviewUserAdminSerializer(serializers.ModelSerializer):
         image_id = serializers.CharField(source="image.id", allow_null=True, required=False)
 
         class Meta:
@@ -163,8 +163,8 @@ class UserModificationAuditPreviewAdminSerializer(serializers.ModelSerializer):
             fields = ("id", "image_id", "email", "nickname_ko", "nickname_en")
 
     modification_audit = ModificationAuditResponseAdminSerializer(source="*")
-    original = UserSerializer(source="fake_original_instance")
-    modified = UserSerializer(source="fake_modified_instance")
+    original = ModificationAuditPreviewUserAdminSerializer(source="fake_original_instance")
+    modified = ModificationAuditPreviewUserAdminSerializer(source="fake_modified_instance")
 
     class Meta:
         model = ModificationAudit

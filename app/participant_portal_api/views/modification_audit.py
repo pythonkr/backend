@@ -61,7 +61,11 @@ class ModificationAuditPortalViewSet(mixins.RetrieveModelMixin, mixins.ListModel
     @utils.extend_schema(
         tags=[OpenAPITag.PARTICIPANT_PORTAL_MODIFICATION_AUDIT],
         responses={
-            status.HTTP_200_OK: ModificationAuditPresentationPreviewPortalSerializer,
+            status.HTTP_200_OK: utils.PolymorphicProxySerializer(
+                component_name="ModificationAuditPreviewPortal",
+                serializers=list(MODEL_SERIALIZER_MAP.values()),
+                resource_type_field_name=None,
+            ),
             status.HTTP_400_BAD_REQUEST: ValidationErrorResponseSerializer,
         },
     )

@@ -1,8 +1,10 @@
 import json
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from django.urls import reverse
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import best_match
 from rest_framework.renderers import JSONRenderer
 from rest_framework.test import APIClient
 
@@ -13,6 +15,29 @@ def to_json(data) -> dict | list:
     `.data` 가 raw datetime / UUID / 등 native 값을 들고 있을 때 JSONRenderer 가 string 직렬화 적용한 결과.
     """
     return json.loads(JSONRenderer().render(data))
+
+
+def _openapi_to_json_schema(node: Any) -> Any:
+    """OpenAPI 3.0 의 `nullable` 을 JSON Schema 표현으로 변환.
+
+    format 은 검증하지 않아 `oneOf: [uri, 빈 문자열]` 에 빈 값이 둘 다 맞으므로 oneOf 는 anyOf 로 완화한다.
+    """
+    if isinstance(node, list):
+        return [_openapi_to_json_schema(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    converted = {"anyOf" if k == "oneOf" else k: _openapi_to_json_schema(v) for k, v in node.items() if k != "nullable"}
+    return {"anyOf": [converted, {"type": "null"}]} if node.get("nullable") is True else converted
+
+
+def assert_matches_openapi(response, path: str) -> None:
+    """실제 응답 본문이 OpenAPI 문서의 선언과 맞는지 검증. `path` 는 문서에 나오는 경로 템플릿."""
+    spec = APIClient().get("/api/schema/v1/", HTTP_ACCEPT="application/json").json()
+    operation = spec["paths"][path][response.request["REQUEST_METHOD"].lower()]
+    schema = operation["responses"][str(response.status_code)]["content"]["application/json"]["schema"]
+    validator = Draft202012Validator(_openapi_to_json_schema({**schema, "components": spec["components"]}))
+    if error := best_match(validator.iter_errors(response.json())):
+        raise AssertionError(f"{error.json_path}: {error.message}")
 
 
 @dataclass
