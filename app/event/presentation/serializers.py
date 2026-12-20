@@ -98,7 +98,6 @@ class PresentationSerializer(serializers.ModelSerializer):
             "title",
             "summary",
             "description",
-            "slideshow_url",
             "public_slideshow_file",
             "image",
             "categories",

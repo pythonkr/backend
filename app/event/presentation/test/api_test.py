@@ -177,3 +177,14 @@ def test_presentation_without_nickname_and_event_logo_matches_openapi(
     assert [speaker["nickname"] for speaker in body["speakers"]] == [None]
     assert body["presentation_type"]["event"]["logo"] is None
     assert_matches_openapi(response, "/v1/event/presentation/{id}/")
+
+
+@pytest.mark.django_db
+def test_public_response_excludes_submitted_slideshow_url(api_client, create_presentation_set):
+    presentation = create_presentation_set.presentation
+    Presentation.objects.filter(pk=presentation.pk).update(slideshow_url="https://example.com/draft")
+
+    response = api_client.get(reverse("v1:presentation-detail", kwargs={"pk": presentation.id}))
+
+    assert response.status_code == http.HTTPStatus.OK
+    assert "slideshow_url" not in response.json()
