@@ -42,7 +42,7 @@ class ModificationAuditPortalViewSet(mixins.RetrieveModelMixin, mixins.ListModel
 
     def get_queryset(self):
         """본인이 요청한 수정 이력만 조회 가능하도록 필터링"""
-        return super().get_queryset().filter(created_by=self.request.user)
+        return super().get_queryset().filter(created_by__in=self.request.user.get_own_account_ids())
 
     @utils.extend_schema(
         tags=[OpenAPITag.PARTICIPANT_PORTAL_MODIFICATION_AUDIT],

@@ -14,8 +14,9 @@ def send_modification_audit_result_email(audit_id: str) -> None:
     template_code = f"modification_audit_{audit.status}"
     template = EmailNotificationTemplate.objects.filter_active().filter(code=template_code).first()
 
-    recipient = audit.created_by.email
-    if not recipient and (address := EmailAddress.objects.get_verified(audit.created_by)):
+    requester = audit.requester
+    recipient = requester.email
+    if not recipient and (address := EmailAddress.objects.get_verified(requester)):
         recipient = address.email
 
     if not (template and recipient):

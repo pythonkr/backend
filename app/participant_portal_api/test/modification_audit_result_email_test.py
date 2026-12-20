@@ -1,5 +1,8 @@
+import json
+
 import pytest
 from allauth.account.models import EmailAddress
+from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core import mail
 from event.presentation.models import Presentation
@@ -8,16 +11,23 @@ from notification.models import EmailNotificationHistorySentTo, EmailNotificatio
 from notification.models.base import NotificationStatus
 from participant_portal_api.models import REJECT_REASON_FALLBACK, ModificationAudit
 from rest_framework import status
+from rest_framework.test import APIClient
 from user.models import UserExt
+from user.models.merge import UserMergeHistory
 
+SEED_DIR = settings.BASE_DIR / "notification" / "seed"
 URL = "/v1/admin-api/participant_portal_api/modificationaudit/{audit_id}/{action}/"
 
 
 @pytest.fixture(autouse=True)
 def _templates(db):
-    EmailNotificationTemplate.objects.filter(code__startswith="modification_audit_").update(
-        sent_from="pycon@example.com"
-    )
+    # 마이그레이션 시드는 --reuse-db + transactional 테스트에서 보존되지 않으므로 직접 보장.
+    for path in SEED_DIR.glob("modification_audit_*.email.json"):
+        seed = json.loads(path.read_text(encoding="utf-8"))
+        EmailNotificationTemplate.objects.update_or_create(
+            code=seed["code"],
+            defaults={"title": seed["title"], "sent_from": "pycon@example.com", "data": json.dumps(seed["data"])},
+        )
 
 
 def _create_audit(requester: UserExt, instance) -> ModificationAudit:
@@ -46,7 +56,7 @@ def review(admin_client, django_capture_on_commit_callbacks):
     return _review
 
 
-def test_approval_is_mailed_to_requester(review, audit, settings):
+def test_approval_is_mailed_to_requester(review, audit):
     review(audit, "approve")
 
     [message] = mail.outbox
@@ -96,3 +106,25 @@ def test_review_succeeds_without_template(review, audit):
     audit.refresh_from_db()
     assert audit.status == ModificationAudit.Status.APPROVED
     assert not mail.outbox
+
+
+def test_merged_requester_gets_mail_and_can_open_audit(review, audit, requester):
+    UserExt.objects.filter(pk=requester.pk).update(email="")
+    middle, final = (
+        UserExt.objects.create_user(username=name, email=f"{name}@example.com", nickname_ko=name)
+        for name in ("middle", "final")
+    )
+    for source, target in ((requester, middle), (middle, final)):
+        source.refresh_from_db()
+        UserMergeHistory.objects.create(source=source, target=target).merge()
+
+    review(audit, "approve")
+
+    [message] = mail.outbox
+    assert message.to == ["final@example.com"]
+    assert "안녕하세요, final님" in message.body
+
+    client = APIClient()
+    client.force_authenticate(user=final)
+    response = client.get(f"/v1/participant-portal/modification-audit/{audit.id}/")
+    assert response.status_code == status.HTTP_200_OK, response.data

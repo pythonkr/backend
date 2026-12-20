@@ -114,8 +114,12 @@ class ModificationAudit(BaseAbstractModel):
         self.instance.refresh_from_db()
         return self.instance
 
+    @property
+    def requester(self) -> UserExt:
+        return self.created_by.resolve_merged()
+
     def build_notification_context(self) -> dict[str, str]:
-        requester: UserExt = self.created_by
+        requester = self.requester
         target = AUDIT_TARGETS[self.instance_type.model_class()]
         names = [getattr(self.instance, f"{target.name_field}_{lang}") for lang in ("ko", "en")]
         context = {

@@ -43,11 +43,7 @@ class UserExtManager(UserManager):
         if user is None:
             return self.create_by_email(email, password, **extra_fields), True
 
-        seen: set[int] = set()  # 병합 대상 계정으로 해석. seen 은 비정상 병합 체인의 무한 루프 방어.
-        while user.merged_to_id and user.pk not in seen:
-            seen.add(user.pk)
-            user = user.merged_to
-        return user, False
+        return user.resolve_merged(), False
 
     def create_by_email(self, email: str, password: str | None = None, **extra_fields: typing.Any) -> UserExt:
         email = normalize_email(email)
@@ -103,6 +99,22 @@ class UserExt(ScanCodeMixin, AbstractUser):
     @classmethod
     def get_system_user(cls) -> UserExt:
         return cls.objects.get_or_create(username=SYSTEM_USERNAME, email=SYSTEM_EMAIL)[0]
+
+    def resolve_merged(self) -> UserExt:
+        """병합된 계정이면 최종 대상 계정을 반환한다."""
+        user = self
+        seen: set[int] = set()  # 비정상 병합 체인의 무한 루프 방어
+        while user.merged_to_id and user.pk not in seen:
+            seen.add(user.pk)
+            user = user.merged_to
+        return user
+
+    def get_own_account_ids(self) -> set[int]:
+        """자신과, 자신에게 병합된 모든 계정의 pk. 병합은 created_by 를 옮기지 않으므로 작성자로 거를 때 쓴다."""
+        ids = found = {self.pk}
+        while found := set(UserExt.objects.filter(merged_to__in=found).values_list("pk", flat=True)) - ids:
+            ids = ids | found
+        return ids
 
     @cached_property
     def emails(self) -> set[str]:
