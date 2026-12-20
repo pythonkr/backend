@@ -3,12 +3,13 @@ from django.db import models
 from drf_spectacular import utils
 from file.models import PublicFile
 from participant_portal_api.serializers.file import PublicFilePortalSerializer, PublicFilePortalUploadSerializer
-from rest_framework import decorators, mixins, parsers, request, response, serializers, status, viewsets
+from rest_framework import decorators, mixins, parsers, permissions, request, response, serializers, status, viewsets
 
 
 @utils.extend_schema_view(list=utils.extend_schema(tags=[OpenAPITag.PARTICIPANT_PORTAL_PUBLIC_FILE]))
 class PublicFilePortalViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = PublicFilePortalSerializer
+    permission_classes = [permissions.IsAuthenticated]
     queryset = PublicFile.objects.filter_active().select_related_with_user()
 
     def get_queryset(self) -> models.QuerySet[PublicFile]:
