@@ -134,8 +134,7 @@ class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializ
             recipients=validated_data["sent_to_list"],
         )
         history.send()
-        history.refresh_from_db()
-        return history
+        return self.Meta.model.objects.prefetch_sent_to_list().get(pk=history.pk)
 
     def retry(self, statuses: list[NotificationStatus], sent_to_id: str | None = None) -> None:
         if not (self.instance and self.instance.pk):

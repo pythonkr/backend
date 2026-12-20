@@ -1,5 +1,6 @@
 import pytest
 from admin_api.test.helpers import OrderNotificationsAdminApi
+from django.urls import reverse
 from notification.models.email import EmailNotificationHistory, EmailNotificationTemplate
 from rest_framework.status import HTTP_200_OK, HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_403_FORBIDDEN
 from shop.order.models import CustomerInfo
@@ -261,3 +262,23 @@ def test_notification_send_unique_recipient_sends_once_per_customer(api_client, 
     assert response.status_code == HTTP_201_CREATED
     history = EmailNotificationHistory.objects.get(id=response.json()["id"])
     assert history.sent_to_list.get().recipient == "customer@example.com"
+
+
+@pytest.mark.django_db
+def test_notification_query_count_does_not_grow_with_targets(
+    api_client, order_email_template, order_factory, django_assert_max_num_queries
+):
+    for _ in range(10):
+        order_factory(status="completed")
+    api = OrderNotificationsAdminApi(http_client=api_client)
+    payload = {"channel": "email", "template_id": str(order_email_template.id)}
+
+    with django_assert_max_num_queries(8):
+        assert len(api.preview(payload).json()["recipients"]) == 10
+    with django_assert_max_num_queries(20):
+        response = api.send(payload)
+    assert len(response.json()["sent_to_list"]) == 10
+
+    with django_assert_max_num_queries(4):
+        detail = api_client.get(reverse("v1:admin-notification-email-history-detail", args=[response.json()["id"]]))
+    assert len(detail.json()["sent_to_list"]) == 10

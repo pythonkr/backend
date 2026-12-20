@@ -158,6 +158,10 @@ class NotificationHistoryQuerySet(BaseAbstractModelQuerySet, Generic[THistory, T
             }
         )
 
+    def prefetch_sent_to_list(self) -> Self:
+        sent_to_qs = self.model.sent_to_class.objects.select_related_with_user()
+        return self.prefetch_related(models.Prefetch("sent_to_list", queryset=sent_to_qs))
+
     @transaction.atomic
     def create_for_recipients(self, *, template: TTemplate, recipients: list[Recipient]) -> THistory:
         # template은 항상 필수. templateless 발송 시 호출자가 unsaved 인스턴스를 구성해 전달.

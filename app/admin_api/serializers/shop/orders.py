@@ -244,7 +244,7 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
         return SkipCode.REFUNDED if is_refunded and not self.validated_data["include_refunded"] else None
 
     def _build_row(self, order: Order) -> RecipientRow | None:
-        if not (order_product_rel := next(iter(order.products.all()), None)):
+        if not (order_product_rel := next(iter(order.active_products), None)):
             return None
 
         context: dict[str, Any] = {}
@@ -331,8 +331,9 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
             recipients=[r.to_recipient() for r in rows],
         )
         history.send()
-        history.refresh_from_db()
-        return HISTORY_ADMIN_SERIALIZER_BY_CHANNEL[channel](instance=history)
+        return HISTORY_ADMIN_SERIALIZER_BY_CHANNEL[channel](
+            instance=channel.history_class.objects.prefetch_sent_to_list().get(pk=history.pk)
+        )
 
 
 class OrderProductSendNotificationSerializer(OrderSendNotificationSerializer):

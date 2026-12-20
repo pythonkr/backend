@@ -95,6 +95,7 @@ class OrderNotificationAdminViewSet(_NotificationSendMixin):
             models.Prefetch(
                 "products",
                 queryset=OrderProductRelation.objects.filter_active().prefetch_active_options(),
+                to_attr="_active_products",
             ),
         )
         # 사람 단위로 합칠 때 가장 먼저 산 주문이 기준이 된다.

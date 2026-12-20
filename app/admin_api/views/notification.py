@@ -127,7 +127,7 @@ class _NotiHistoryAdminViewSetBase(
     def get_queryset(self):
         qs = super().get_queryset()
         # 목록은 수신자 전체를 직렬화하지 않으므로 prefetch 대신 상태 요약 annotation 만 얹는다.
-        return qs.with_sent_to_status_summary() if self.action == "list" else qs.prefetch_related("sent_to_list")
+        return qs.with_sent_to_status_summary() if self.action == "list" else qs.prefetch_sent_to_list()
 
     @action(detail=True, methods=["post"], url_path="retry")
     def retry(self, request: Request, *args: tuple, **kwargs: dict) -> Response:
