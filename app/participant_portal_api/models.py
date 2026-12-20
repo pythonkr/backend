@@ -28,13 +28,17 @@ from event.presentation.models import Presentation, PresentationSpeaker
 from user.models import UserExt
 
 T = typing.TypeVar("T", bound=models.Model)
-AUDIT_TYPE: dict[models.Model, str] = {
-    Presentation: "발표",
-    UserExt: "프로필",
-}
-AUDIT_TYPE_WITH_EN: dict[type[models.Model], str] = {
-    Presentation: "발표 / Session",
-    UserExt: "프로필 / Profile",
+
+
+class AuditTarget(typing.NamedTuple):
+    label_ko: str
+    label_en: str
+    name_field: str
+
+
+AUDIT_TARGETS: dict[type[models.Model], AuditTarget] = {
+    Presentation: AuditTarget("발표", "Session", "title"),
+    UserExt: AuditTarget("프로필", "Profile", "nickname"),
 }
 REJECT_REASON_FALLBACK = "작성된 사유가 없습니다. / No reason was provided."
 
@@ -112,11 +116,11 @@ class ModificationAudit(BaseAbstractModel):
 
     def build_notification_context(self) -> dict[str, str]:
         requester: UserExt = self.created_by
-        name_field = "title" if isinstance(self.instance, Presentation) else "nickname"
-        names = [getattr(self.instance, f"{name_field}_{lang}", None) for lang in ("ko", "en")]
+        target = AUDIT_TARGETS[self.instance_type.model_class()]
+        names = [getattr(self.instance, f"{target.name_field}_{lang}") for lang in ("ko", "en")]
         context = {
             "participant_name": requester.nickname_ko or requester.nickname_en or requester.username,
-            "target_type": AUDIT_TYPE_WITH_EN.get(self.instance_type.model_class(), "-"),
+            "target_type": f"{target.label_ko} / {target.label_en}",
             "target_name": " / ".join(dict.fromkeys(filter(None, names))) or "-",
             "requested_at": self.created_at.astimezone(KST).strftime("%Y-%m-%d %H:%M (KST)"),
             "audit_url": f"{settings.FRONTEND_DOMAIN.participant}/modification-audit/{self.id}",
@@ -131,7 +135,8 @@ class ModificationAudit(BaseAbstractModel):
             return
 
         created_at_kst_str = self.created_at.astimezone(KST).strftime("%y년 %m월 %d일 %H시 %M분")
-        audit_instance_type_str = AUDIT_TYPE.get(self.instance_type.model_class(), "알 수 없음")
+        audit_target = AUDIT_TARGETS.get(self.instance_type.model_class())
+        audit_instance_type_str = audit_target.label_ko if audit_target else "알 수 없음"
         blocks = SlackBlocks(
             blocks=[
                 SlackHeaderParentBlock(text=SlackPlainTextChildBlock(text=":pencil: 수정 요청이 들어왔어요!")),

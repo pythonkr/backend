@@ -16,7 +16,7 @@ from participant_portal_api.serializers.modification_audit_preview import (
     ModificationAuditPresentationPreviewPortalSerializer,
     ModificationAuditUserPreviewPortalSerializer,
 )
-from rest_framework import decorators, mixins, request, response, serializers, status, viewsets
+from rest_framework import decorators, mixins, permissions, request, response, serializers, status, viewsets
 from user.models import UserExt
 
 MODEL_SERIALIZER_MAP: dict[models.Model, type[serializers.Serializer]] = {
@@ -31,6 +31,7 @@ MODEL_SERIALIZER_MAP: dict[models.Model, type[serializers.Serializer]] = {
 )
 class ModificationAuditPortalViewSet(mixins.RetrieveModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = ModificationAuditResponsePortalSerializer
+    permission_classes = [permissions.IsAuthenticated]
     queryset = (
         ModificationAudit.objects.filter_active()
         .prefetch_related(
@@ -41,8 +42,6 @@ class ModificationAuditPortalViewSet(mixins.RetrieveModelMixin, mixins.ListModel
 
     def get_queryset(self):
         """본인이 요청한 수정 이력만 조회 가능하도록 필터링"""
-        if not self.request.user.is_authenticated:
-            return super().get_queryset().none()
         return super().get_queryset().filter(created_by=self.request.user)
 
     @utils.extend_schema(

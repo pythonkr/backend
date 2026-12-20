@@ -1,7 +1,6 @@
 from contextlib import contextmanager
 from types import SimpleNamespace
 
-import pytest
 from core.util.django_orm import model_to_identifier
 from core.util.testutil import assert_matches_openapi
 from core.util.thread_local import thread_local
@@ -29,25 +28,6 @@ def _acting_as(user: UserExt):
     finally:
         if hasattr(thread_local, "current_request"):
             del thread_local.current_request
-
-
-@pytest.fixture
-def requester(db) -> UserExt:
-    return UserExt.objects.create_user(
-        username="requester", email="requester@example.com", nickname_ko="한글이름", nickname_en="EnglishName"
-    )
-
-
-@pytest.fixture
-def superuser(db) -> UserExt:
-    return UserExt.objects.create_superuser(username="admin", email="admin@example.com")
-
-
-@pytest.fixture
-def admin_client(superuser) -> APIClient:
-    client = APIClient()
-    client.force_authenticate(user=superuser)
-    return client
 
 
 def _request_profile_modification(requester: UserExt, payload: dict, language: str) -> ModificationAudit:

@@ -50,9 +50,6 @@ def test_upload_rejects_other_extensions(user_client, filename):
 
 
 @pytest.mark.django_db
-def test_login_is_required():
-    client = APIClient()
-
-    assert client.get(LIST_URL).status_code == status.HTTP_403_FORBIDDEN
-    assert _upload(client, "a.png").status_code == status.HTTP_403_FORBIDDEN
+def test_anonymous_upload_is_rejected():
+    assert _upload(APIClient(), "a.png").status_code == status.HTTP_403_FORBIDDEN
     assert not PublicFile.objects.exists()

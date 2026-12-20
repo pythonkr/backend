@@ -3,7 +3,7 @@ from drf_spectacular import utils
 from event.presentation.models import Presentation, PresentationSpeaker
 from participant_portal_api.models import ModificationAudit
 from participant_portal_api.serializers.presentation import PresentationPortalSerializer
-from rest_framework import mixins, response, viewsets
+from rest_framework import mixins, permissions, response, viewsets
 
 
 @utils.extend_schema_view(
@@ -18,14 +18,12 @@ class PresentationPortalViewSet(
     viewsets.GenericViewSet,
 ):
     serializer_class = PresentationPortalSerializer
+    permission_classes = [permissions.IsAuthenticated]
     queryset = Presentation.objects.filter_active().get_all_nested_data().order_by("-created_at")
     http_method_names = ["get", "patch"]
 
     def get_queryset(self):
         """본인의 발표만 조회 가능하도록 필터링"""
-        if not self.request.user.is_authenticated:
-            return super().get_queryset().none()
-
         return (
             super()
             .get_queryset()

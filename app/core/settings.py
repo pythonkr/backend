@@ -559,12 +559,6 @@ NOTIFICATION = types.SimpleNamespace(
     ),
     # DB에 등록된 결제 완료 이메일 템플릿 코드로 교체 완료
     payment_completed_email_template_code=env.str("PAYMENT_COMPLETED_EMAIL_TEMPLATE_CODE", default="payment_completed"),
-    modification_audit_approved_email_template_code=env.str(
-        "MODIFICATION_AUDIT_APPROVED_EMAIL_TEMPLATE_CODE", default="modification_audit_approved"
-    ),
-    modification_audit_rejected_email_template_code=env.str(
-        "MODIFICATION_AUDIT_REJECTED_EMAIL_TEMPLATE_CODE", default="modification_audit_rejected"
-    ),
 )
 
 # External API Key Settings (등록 데스크 등)

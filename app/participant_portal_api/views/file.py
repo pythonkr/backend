@@ -14,8 +14,6 @@ class PublicFilePortalViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     def get_queryset(self) -> models.QuerySet[PublicFile]:
         """본인이 업로드한 파일만 조회 가능하도록 필터링"""
-        if not self.request.user.is_authenticated:
-            return super().get_queryset().none()
         return (
             super()
             .get_queryset()
