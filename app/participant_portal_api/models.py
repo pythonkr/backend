@@ -32,6 +32,11 @@ AUDIT_TYPE: dict[models.Model, str] = {
     Presentation: "발표",
     UserExt: "프로필",
 }
+AUDIT_TYPE_WITH_EN: dict[type[models.Model], str] = {
+    Presentation: "발표 / Session",
+    UserExt: "프로필 / Profile",
+}
+REJECT_REASON_FALLBACK = "작성된 사유가 없습니다. / No reason was provided."
 
 
 class ModificationAuditQuerySet(BaseAbstractModelQuerySet):
@@ -104,6 +109,22 @@ class ModificationAudit(BaseAbstractModel):
         apply_diff_to_model(self.modification_data)
         self.instance.refresh_from_db()
         return self.instance
+
+    def build_notification_context(self) -> dict[str, str]:
+        requester: UserExt = self.created_by
+        name_field = "title" if isinstance(self.instance, Presentation) else "nickname"
+        names = [getattr(self.instance, f"{name_field}_{lang}", None) for lang in ("ko", "en")]
+        context = {
+            "participant_name": requester.nickname_ko or requester.nickname_en or requester.username,
+            "target_type": AUDIT_TYPE_WITH_EN.get(self.instance_type.model_class(), "-"),
+            "target_name": " / ".join(dict.fromkeys(filter(None, names))) or "-",
+            "requested_at": self.created_at.astimezone(KST).strftime("%Y-%m-%d %H:%M (KST)"),
+            "audit_url": f"{settings.FRONTEND_DOMAIN.participant}/modification-audit/{self.id}",
+        }
+        if self.status == self.Status.REJECTED:
+            comment = self.comments.filter_active().last()
+            context["reject_reason"] = comment.content if comment else REJECT_REASON_FALLBACK
+        return context
 
     def notify_creation_to_slack(self) -> None:
         if not (audit_noti_channel := settings.SLACK.modification_audit_notification_channel):

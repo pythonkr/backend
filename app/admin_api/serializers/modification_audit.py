@@ -5,8 +5,14 @@ from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from django.db import transaction
 from event.presentation.models import Presentation, PresentationSpeaker
 from participant_portal_api.models import ModificationAudit, ModificationAuditComment
+from participant_portal_api.tasks import send_modification_audit_result_email
 from rest_framework import serializers
 from user.models import UserExt
+
+
+def _notify_result(audit: ModificationAudit) -> None:
+    # robust: 심사 결과는 이미 저장됐으므로 발송 예약 실패가 응답을 500 으로 만들지 않게 한다.
+    transaction.on_commit(lambda: send_modification_audit_result_email.delay(str(audit.id)), robust=True)
 
 
 class ModificationAuditResponseAdminSerializer(JsonSchemaSerializer, serializers.ModelSerializer):
@@ -75,6 +81,7 @@ class ModificationAuditApprovalAdminSerializer(serializers.ModelSerializer):
             # 요청자 본인의 프로필이면 캐시된 값이 승인 전 상태
             instance.refresh_from_db(fields=["created_by", "updated_by"])
 
+        _notify_result(instance)
         return instance
 
 
@@ -105,6 +112,7 @@ class ModificationAuditRejectionAdminSerializer(serializers.ModelSerializer):
 
         instance.status = ModificationAudit.Status.REJECTED
         instance.save(update_fields=["status"])
+        _notify_result(instance)
         return instance
 
 

@@ -1,0 +1,308 @@
+{
+  "code": "modification_audit_approved",
+  "data": {
+    "body": "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html lang=\"ko\" dir=\"ltr\">\n  <head>\n    <meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n    <meta name=\"x-apple-disable-message-reformatting\" />\n    <div\n      style=\"display:none;overflow:hidden;line-height:1px;opacity:0;max-height:0;max-width:0\"\n      data-skip-in-text=\"true\">\n      요청하신 수정 내용이 반영되었습니다. / Your requested changes have been\n      applied.\n    </div>\n  </head>\n  <body style=\"background-color:#f4f2f7;margin:0\">\n    <!--$--><!--html--><!--head--><!--body-->\n    <table\n      align=\"center\"\n      width=\"100%\"\n      border=\"0\"\n      cellpadding=\"0\"\n      cellspacing=\"0\"\n      role=\"presentation\">\n      <tbody>\n        <tr>\n          <td style=\"background-color:#f4f2f7;margin:0\">\n            <table\n              align=\"center\"\n              width=\"100%\"\n              border=\"0\"\n              cellpadding=\"0\"\n              cellspacing=\"0\"\n              role=\"presentation\"\n              style=\"max-width:720px;background-color:#ffffff;margin:0 auto\">\n              <tbody>\n                <tr style=\"width:100%\">\n                  <td>\n                    <table\n                      align=\"center\"\n                      width=\"100%\"\n                      border=\"0\"\n                      cellpadding=\"0\"\n                      cellspacing=\"0\"\n                      role=\"presentation\"\n                      style=\"padding:24px 24px\">\n                      <tbody>\n                        <tr>\n                          <td>\n                            <table\n                              align=\"center\"\n                              width=\"100%\"\n                              border=\"0\"\n                              cellpadding=\"0\"\n                              cellspacing=\"0\"\n                              role=\"presentation\">\n                              <tbody style=\"width:100%\">\n                                <tr style=\"width:100%\">\n                                  <td\n                                    style=\"width:20.0000%;vertical-align:middle\">\n                                    <span\n                                      style=\"display:block;text-align:center\"\n                                      ><img\n                                        style=\"display:inline-block;outline:none;border:none;text-decoration:none;vertical-align:middle\"\n                                        alt=\"PyCon Korea\"\n                                        src=\"https://static.pycon.kr/pycon-korea/logo/logo-192px.png\"\n                                        width=\"64\"\n                                        height=\"64\"\n                                    /></span>\n                                  </td>\n                                  <td\n                                    style=\"width:80.0000%;vertical-align:middle\">\n                                    <h1\n                                      style=\"color:#1e1230;text-align:center;margin:0\">\n                                      PyCon Korea\n                                    </h1>\n                                    <div style=\"height:8px;line-height:0\"></div>\n                                    <p\n                                      style=\"font-size:13px;line-height:1.6;color:#6b6b76;text-align:center;margin:0\">\n                                      수정 요청 심사 결과 안내<br />Modification\n                                      Request Result\n                                    </p>\n                                  </td>\n                                </tr>\n                              </tbody>\n                            </table>\n                          </td>\n                        </tr>\n                      </tbody>\n                    </table>\n                    <table\n                      align=\"center\"\n                      width=\"100%\"\n                      border=\"0\"\n                      cellpadding=\"0\"\n                      cellspacing=\"0\"\n                      role=\"presentation\"\n                      style=\"padding:0px 24px\">\n                      <tbody>\n                        <tr>\n                          <td>\n                            <table\n                              align=\"center\"\n                              width=\"100%\"\n                              border=\"0\"\n                              cellpadding=\"0\"\n                              cellspacing=\"0\"\n                              role=\"presentation\">\n                              <tbody style=\"width:100%\">\n                                <tr style=\"width:100%\">\n                                  <td style=\"width:100.0000%\">\n                                    <hr\n                                      style=\"width:100%;border:none;border-top:1px solid #eaeaea;border-color:#e5e1ec;border-top-width:1px\" />\n                                  </td>\n                                </tr>\n                              </tbody>\n                            </table>\n                          </td>\n                        </tr>\n                      </tbody>\n                    </table>\n                    <table\n                      align=\"center\"\n                      width=\"100%\"\n                      border=\"0\"\n                      cellpadding=\"0\"\n                      cellspacing=\"0\"\n                      role=\"presentation\"\n                      style=\"padding:20px 24px\">\n                      <tbody>\n                        <tr>\n                          <td>\n                            <table\n                              align=\"center\"\n                              width=\"100%\"\n                              border=\"0\"\n                              cellpadding=\"0\"\n                              cellspacing=\"0\"\n                              role=\"presentation\">\n                              <tbody style=\"width:100%\">\n                                <tr style=\"width:100%\">\n                                  <td style=\"width:100.0000%\">\n                                    <p\n                                      style=\"font-size:14px;line-height:1.7;color:#222222;margin:0\">\n                                      안녕하세요, {{ participant_name }}님.\n                                      파이콘 한국 준비위원회입니다.<br />보내\n                                      주신 수정 요청이 <strong>승인</strong>되어\n                                      반영되었습니다.\n                                    </p>\n                                    <div style=\"height:8px;line-height:0\"></div>\n                                    <p\n                                      style=\"font-size:13px;line-height:1.7;color:#6b6b76;margin:0\">\n                                      Hello {{ participant_name }}, this is the\n                                      PyCon Korea organizing team.<br />Your\n                                      modification request has been\n                                      <strong>approved</strong> and the changes\n                                      have been applied.\n                                    </p>\n                                  </td>\n                                </tr>\n                              </tbody>\n                            </table>\n                          </td>\n                        </tr>\n                      </tbody>\n                    </table>\n                    <table\n                      align=\"center\"\n                      width=\"100%\"\n                      border=\"0\"\n                      cellpadding=\"0\"\n                      cellspacing=\"0\"\n                      role=\"presentation\"\n                      style=\"padding:16px 24px\">\n                      <tbody>\n                        <tr>\n                          <td>\n                            <table\n                              align=\"center\"\n                              width=\"100%\"\n                              border=\"0\"\n                              cellpadding=\"0\"\n                              cellspacing=\"0\"\n                              role=\"presentation\">\n                              <tbody style=\"width:100%\">\n                                <tr style=\"width:100%\">\n                                  <td style=\"width:100.0000%\">\n                                    <h3 style=\"color:#1e1230;margin:0\">\n                                      ■ 요청 정보 / Request Details\n                                    </h3>\n                                    <div style=\"height:8px;line-height:0\"></div>\n                                    <ul\n                                      style=\"color:#222222;font-size:14px;line-height:1.7;margin:0;padding-left:24px\">\n                                      <li>\n                                        구분\n                                        <span style=\"color:#6b6b76\">/ Type</span\n                                        >: <strong>{{ target_type }}</strong>\n                                      </li>\n                                      <li>\n                                        대상\n                                        <span style=\"color:#6b6b76\">/ Item</span\n                                        >: <strong>{{ target_name }}</strong>\n                                      </li>\n                                      <li>\n                                        요청 시각\n                                        <span style=\"color:#6b6b76\"\n                                          >/ Requested at</span\n                                        >: <strong>{{ requested_at }}</strong>\n                                      </li>\n                                    </ul>\n                                  </td>\n                                </tr>\n                              </tbody>\n                            </table>\n                          </td>\n                        </tr>\n                      </tbody>\n                    </table>\n                    <table\n                      align=\"center\"\n                      width=\"100%\"\n                      border=\"0\"\n                      cellpadding=\"0\"\n                      cellspacing=\"0\"\n                      role=\"presentation\"\n                      style=\"padding:20px 24px\">\n                      <tbody>\n                        <tr>\n                          <td>\n                            <table\n                              align=\"center\"\n                              width=\"100%\"\n                              border=\"0\"\n                              cellpadding=\"0\"\n                              cellspacing=\"0\"\n                              role=\"presentation\">\n                              <tbody style=\"width:100%\">\n                                <tr style=\"width:100%\">\n                                  <td style=\"width:100.0000%\">\n                                    <p\n                                      style=\"font-size:14px;line-height:1.7;color:#222222;margin:0\">\n                                      더 고칠 내용이 있으면 참가자 포털에서 다시\n                                      수정을 요청하실 수 있습니다.\n                                    </p>\n                                    <div style=\"height:6px;line-height:0\"></div>\n                                    <p\n                                      style=\"font-size:13px;line-height:1.7;color:#6b6b76;margin:0\">\n                                      If you have more changes to make, you can\n                                      submit another request in the participant\n                                      portal.\n                                    </p>\n                                    <div\n                                      style=\"height:16px;line-height:0\"></div>\n                                    <span\n                                      style=\"display:block;text-align:center\"\n                                      ><span\n                                        ><!--[if mso]><v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" href=\"{{ audit_url }}\" style=\"height:41px;v-text-anchor:middle;width:320px;\" arcsize=\"50%\" stroke=\"f\" fillcolor=\"#7c41c8\"><w:anchorlock /> <center style=\"color:#ffffff;font-family:Arial,sans-serif;font-size:14px;\">요청 내용 보기 / View Request</center></v:roundrect><![endif]--></span\n                                      ><a\n                                        href=\"{{ audit_url }}\"\n                                        target=\"_blank\"\n                                        rel=\"noopener noreferrer\"\n                                        style=\"display:inline-block;box-sizing:border-box;text-align:center;text-decoration:none;mso-hide:all;background-color:#7c41c8;color:#ffffff;border-radius:24px;padding:12px 24px;font-size:14px;width:320px\"\n                                        >요청 내용 보기 / View Request</a\n                                      ></span\n                                    >\n                                  </td>\n                                </tr>\n                              </tbody>\n                            </table>\n                          </td>\n                        </tr>\n                      </tbody>\n                    </table>\n                    <table\n                      align=\"center\"\n                      width=\"100%\"\n                      border=\"0\"\n                      cellpadding=\"0\"\n                      cellspacing=\"0\"\n                      role=\"presentation\"\n                      style=\"padding:0px 24px\">\n                      <tbody>\n                        <tr>\n                          <td>\n                            <table\n                              align=\"center\"\n                              width=\"100%\"\n                              border=\"0\"\n                              cellpadding=\"0\"\n                              cellspacing=\"0\"\n                              role=\"presentation\">\n                              <tbody style=\"width:100%\">\n                                <tr style=\"width:100%\">\n                                  <td style=\"width:100.0000%\">\n                                    <hr\n                                      style=\"width:100%;border:none;border-top:1px solid #eaeaea;border-color:#e5e1ec;border-top-width:1px\" />\n                                  </td>\n                                </tr>\n                              </tbody>\n                            </table>\n                          </td>\n                        </tr>\n                      </tbody>\n                    </table>\n                    <table\n                      align=\"center\"\n                      width=\"100%\"\n                      border=\"0\"\n                      cellpadding=\"0\"\n                      cellspacing=\"0\"\n                      role=\"presentation\"\n                      style=\"padding:16px 24px\">\n                      <tbody>\n                        <tr>\n                          <td>\n                            <table\n                              align=\"center\"\n                              width=\"100%\"\n                              border=\"0\"\n                              cellpadding=\"0\"\n                              cellspacing=\"0\"\n                              role=\"presentation\">\n                              <tbody style=\"width:100%\">\n                                <tr style=\"width:100%\">\n                                  <td style=\"width:100.0000%\">\n                                    <ul\n                                      style=\"color:#8a8a94;font-size:10px;line-height:1.6;margin:0;padding-left:24px\">\n                                      <li>\n                                        본 메일은 파이콘 한국 참가자 포털에서\n                                        정보 수정을 요청하신 분께 자동으로\n                                        발송됩니다.<br />This email is sent\n                                        automatically to those who requested a\n                                        change in the PyCon Korea participant\n                                        portal.\n                                      </li>\n                                      <li>\n                                        본 메일 주소는 발신 전용이며, 문의는\n                                        pyconkr@pycon.kr 로 보내 주세요.<br />This\n                                        address is for sending only. For\n                                        inquiries, please contact\n                                        pyconkr@pycon.kr.\n                                      </li>\n                                    </ul>\n                                  </td>\n                                </tr>\n                              </tbody>\n                            </table>\n                          </td>\n                        </tr>\n                      </tbody>\n                    </table>\n                  </td>\n                </tr>\n              </tbody>\n            </table>\n          </td>\n        </tr>\n      </tbody>\n    </table>\n    <!--/$-->\n  </body>\n</html>\n",
+    "title": "[파이콘 한국] 수정 요청이 승인되었습니다 / Your Modification Request Was Approved"
+  },
+  "description": "참가자 포털의 수정 요청이 승인되면 요청자에게 자동 발송됩니다.",
+  "editor_source": {
+    "meta": {
+      "preview": "요청하신 수정 내용이 반영되었습니다. / Your requested changes have been applied.",
+      "subject": "[파이콘 한국] 수정 요청이 승인되었습니다 / Your Modification Request Was Approved"
+    },
+    "rows": [
+      {
+        "columns": [
+          {
+            "blocks": [
+              {
+                "alt": "PyCon Korea",
+                "height": 64,
+                "id": "b_mar_ok_logo",
+                "src": "https://static.pycon.kr/pycon-korea/logo/logo-192px.png",
+                "styles": {
+                  "textAlign": "center"
+                },
+                "type": "image",
+                "width": 64
+              }
+            ],
+            "id": "c_mar_ok_header_logo",
+            "styles": {
+              "verticalAlign": "middle"
+            },
+            "width": 1
+          },
+          {
+            "blocks": [
+              {
+                "content": "PyCon Korea",
+                "id": "b_mar_ok_header_title",
+                "level": 1,
+                "styles": {
+                  "color": "#1e1230",
+                  "textAlign": "center"
+                },
+                "type": "heading"
+              },
+              {
+                "height": 8,
+                "id": "b_mar_ok_header_gap",
+                "type": "spacer"
+              },
+              {
+                "content": "수정 요청 심사 결과 안내<br>Modification Request Result",
+                "id": "b_mar_ok_header_sub",
+                "styles": {
+                  "color": "#6b6b76",
+                  "fontSize": 13,
+                  "lineHeight": 1.6,
+                  "textAlign": "center"
+                },
+                "type": "text"
+              }
+            ],
+            "id": "c_mar_ok_header_text",
+            "styles": {
+              "verticalAlign": "middle"
+            },
+            "width": 4
+          }
+        ],
+        "id": "r_mar_ok_header",
+        "styles": {
+          "paddingX": 24,
+          "paddingY": 24
+        }
+      },
+      {
+        "columns": [
+          {
+            "blocks": [
+              {
+                "id": "b_mar_ok_hr_top",
+                "styles": {
+                  "color": "#e5e1ec"
+                },
+                "type": "hr"
+              }
+            ],
+            "id": "c_mar_ok_hr_top",
+            "width": 1
+          }
+        ],
+        "id": "r_mar_ok_hr_top",
+        "styles": {
+          "paddingX": 24
+        }
+      },
+      {
+        "columns": [
+          {
+            "blocks": [
+              {
+                "content": "안녕하세요, {{ participant_name }}님. 파이콘 한국 준비위원회입니다.<br>보내 주신 수정 요청이 <strong>승인</strong>되어 반영되었습니다.",
+                "id": "b_mar_ok_greeting_ko",
+                "styles": {
+                  "color": "#222222",
+                  "fontSize": 14,
+                  "lineHeight": 1.7
+                },
+                "type": "text"
+              },
+              {
+                "height": 8,
+                "id": "b_mar_ok_greeting_gap",
+                "type": "spacer"
+              },
+              {
+                "content": "Hello {{ participant_name }}, this is the PyCon Korea organizing team.<br>Your modification request has been <strong>approved</strong> and the changes have been applied.",
+                "id": "b_mar_ok_greeting_en",
+                "styles": {
+                  "color": "#6b6b76",
+                  "fontSize": 13,
+                  "lineHeight": 1.7
+                },
+                "type": "text"
+              }
+            ],
+            "id": "c_mar_ok_greeting",
+            "width": 1
+          }
+        ],
+        "id": "r_mar_ok_greeting",
+        "styles": {
+          "paddingX": 24,
+          "paddingY": 20
+        }
+      },
+      {
+        "columns": [
+          {
+            "blocks": [
+              {
+                "content": "■ 요청 정보 / Request Details",
+                "id": "b_mar_ok_detail_title",
+                "level": 3,
+                "styles": {
+                  "color": "#1e1230"
+                },
+                "type": "heading"
+              },
+              {
+                "height": 8,
+                "id": "b_mar_ok_detail_gap",
+                "type": "spacer"
+              },
+              {
+                "id": "b_mar_ok_detail_list",
+                "items": [
+                  "구분 <span style=\"color:#6b6b76\">/ Type</span>: <strong>{{ target_type }}</strong>",
+                  "대상 <span style=\"color:#6b6b76\">/ Item</span>: <strong>{{ target_name }}</strong>",
+                  "요청 시각 <span style=\"color:#6b6b76\">/ Requested at</span>: <strong>{{ requested_at }}</strong>"
+                ],
+                "styles": {
+                  "color": "#222222",
+                  "fontSize": 14,
+                  "lineHeight": 1.7
+                },
+                "type": "unorderedList"
+              }
+            ],
+            "id": "c_mar_ok_detail",
+            "width": 1
+          }
+        ],
+        "id": "r_mar_ok_detail",
+        "styles": {
+          "paddingX": 24,
+          "paddingY": 16
+        }
+      },
+      {
+        "columns": [
+          {
+            "blocks": [
+              {
+                "content": "더 고칠 내용이 있으면 참가자 포털에서 다시 수정을 요청하실 수 있습니다.",
+                "id": "b_mar_ok_next_ko",
+                "styles": {
+                  "color": "#222222",
+                  "fontSize": 14,
+                  "lineHeight": 1.7
+                },
+                "type": "text"
+              },
+              {
+                "height": 6,
+                "id": "b_mar_ok_next_gap",
+                "type": "spacer"
+              },
+              {
+                "content": "If you have more changes to make, you can submit another request in the participant portal.",
+                "id": "b_mar_ok_next_en",
+                "styles": {
+                  "color": "#6b6b76",
+                  "fontSize": 13,
+                  "lineHeight": 1.7
+                },
+                "type": "text"
+              },
+              {
+                "height": 16,
+                "id": "b_mar_ok_next_button_gap",
+                "type": "spacer"
+              },
+              {
+                "href": "{{ audit_url }}",
+                "id": "b_mar_ok_button",
+                "label": "요청 내용 보기 / View Request",
+                "styles": {
+                  "backgroundColor": "#7c41c8",
+                  "borderRadius": 24,
+                  "color": "#ffffff",
+                  "fontSize": 14,
+                  "paddingX": 24,
+                  "paddingY": 12,
+                  "textAlign": "center",
+                  "width": 320
+                },
+                "type": "button"
+              }
+            ],
+            "id": "c_mar_ok_next",
+            "width": 1
+          }
+        ],
+        "id": "r_mar_ok_next",
+        "styles": {
+          "paddingX": 24,
+          "paddingY": 20
+        }
+      },
+      {
+        "columns": [
+          {
+            "blocks": [
+              {
+                "id": "b_mar_ok_hr_bottom",
+                "styles": {
+                  "color": "#e5e1ec"
+                },
+                "type": "hr"
+              }
+            ],
+            "id": "c_mar_ok_hr_bottom",
+            "width": 1
+          }
+        ],
+        "id": "r_mar_ok_hr_bottom",
+        "styles": {
+          "paddingX": 24
+        }
+      },
+      {
+        "columns": [
+          {
+            "blocks": [
+              {
+                "id": "b_mar_ok_footer_notes",
+                "items": [
+                  "본 메일은 파이콘 한국 참가자 포털에서 정보 수정을 요청하신 분께 자동으로 발송됩니다.<br>This email is sent automatically to those who requested a change in the PyCon Korea participant portal.",
+                  "본 메일 주소는 발신 전용이며, 문의는 pyconkr@pycon.kr 로 보내 주세요.<br>This address is for sending only. For inquiries, please contact pyconkr@pycon.kr."
+                ],
+                "styles": {
+                  "color": "#8a8a94",
+                  "fontSize": 10,
+                  "lineHeight": 1.6
+                },
+                "type": "unorderedList"
+              }
+            ],
+            "id": "c_mar_ok_footer",
+            "width": 1
+          }
+        ],
+        "id": "r_mar_ok_footer",
+        "styles": {
+          "paddingX": 24,
+          "paddingY": 16
+        }
+      }
+    ],
+    "sampleValues": {
+      "audit_url": "https://participant.pycon.kr/modification-audit/00000000-0000-0000-0000-000000000000",
+      "participant_name": "홍길동",
+      "requested_at": "2026-07-20 14:30 (KST)",
+      "target_name": "파이썬으로 만드는 작은 자동화 / Small Automations with Python",
+      "target_type": "발표 / Session"
+    },
+    "styles": {
+      "backgroundColor": "#f4f2f7",
+      "contentBackgroundColor": "#ffffff",
+      "width": 720
+    },
+    "version": 1
+  },
+  "title": "수정 심사 승인 안내"
+}
