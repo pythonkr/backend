@@ -10,7 +10,7 @@ from core.authz import IsSuperUser
 from core.const.tag import OpenAPITag
 from core.pagination import AdminPagination
 from core.viewset.json_schema_viewset import JsonSchemaMixin
-from django.db import models
+from django.db import models, transaction
 from drf_spectacular import utils
 from drf_standardized_errors.openapi_serializers import (
     ValidationErrorEnum,
@@ -41,6 +41,12 @@ class ModificationAuditAdminViewSet(JsonSchemaMixin, mixins.ListModelMixin):
         )
         .select_related_with_user()
     )
+
+    def get_queryset(self) -> models.QuerySet[ModificationAudit]:
+        # 승인·반려·철회가 동시에 들어와도 하나만 처리되고 결과 메일도 한 번만 가도록 잠근다.
+        if self.action in ("approve_audit", "reject_audit"):
+            return super().get_queryset().select_for_update(of=("self",))
+        return super().get_queryset()
 
     @utils.extend_schema(
         tags=[OpenAPITag.ADMIN_MODIFICATION_AUDIT],
@@ -81,6 +87,7 @@ class ModificationAuditAdminViewSet(JsonSchemaMixin, mixins.ListModelMixin):
 
     @utils.extend_schema(tags=[OpenAPITag.ADMIN_MODIFICATION_AUDIT])
     @decorators.action(detail=True, methods=["patch"], url_path="approve")
+    @transaction.atomic
     def approve_audit(self, request: request.Request, *args: tuple, **kwargs: dict) -> response.Response:
         serializer = ModificationAuditApprovalAdminSerializer(self.get_object(), data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -90,6 +97,7 @@ class ModificationAuditAdminViewSet(JsonSchemaMixin, mixins.ListModelMixin):
 
     @utils.extend_schema(tags=[OpenAPITag.ADMIN_MODIFICATION_AUDIT])
     @decorators.action(detail=True, methods=["patch"], url_path="reject")
+    @transaction.atomic
     def reject_audit(self, request: request.Request, *args: tuple, **kwargs: dict) -> response.Response:
         serializer = ModificationAuditRejectionAdminSerializer(self.get_object(), data=request.data)
         serializer.is_valid(raise_exception=True)

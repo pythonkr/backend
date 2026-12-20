@@ -1,5 +1,5 @@
 from core.const.tag import OpenAPITag
-from django.db import models
+from django.db import models, transaction
 from drf_spectacular import utils
 from drf_standardized_errors.openapi_serializers import (
     ValidationErrorEnum,
@@ -42,13 +42,15 @@ class ModificationAuditPortalViewSet(mixins.RetrieveModelMixin, mixins.ListModel
 
     def get_queryset(self):
         """본인이 요청한 수정 이력만 조회 가능하도록 필터링"""
-        return super().get_queryset().filter(created_by__in=self.request.user.own_account_ids)
+        queryset = super().get_queryset().filter(created_by__in=self.request.user.own_account_ids)
+        return queryset.select_for_update(of=("self",)) if self.action == "cancel_audit" else queryset
 
     @utils.extend_schema(
         tags=[OpenAPITag.PARTICIPANT_PORTAL_MODIFICATION_AUDIT],
         request=ModificationAuditCancelPortalSerializer,
     )
     @decorators.action(detail=True, methods=["patch"], url_path="cancel")
+    @transaction.atomic
     def cancel_audit(self, request: request.Request, *args: tuple, **kwargs: dict) -> response.Response:
         """destroy 메소드를 사용하고 싶었으나, reason 필드를 받기 위해 patch 메소드를 사용합니다."""
         serializer = ModificationAuditCancelPortalSerializer(self.get_object(), data=request.data)

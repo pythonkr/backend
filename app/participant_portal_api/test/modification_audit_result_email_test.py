@@ -1,15 +1,20 @@
 import json
+import threading
+from contextlib import suppress
 
 import pytest
+from admin_api.serializers.modification_audit import ModificationAuditApprovalAdminSerializer
 from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core import mail
+from django.db import connections
 from event.presentation.models import Presentation, PresentationSpeaker
 from model_bakery import baker
 from notification.models import EmailNotificationHistorySentTo, EmailNotificationTemplate
 from notification.models.base import NotificationStatus
 from participant_portal_api.models import REJECT_REASON_FALLBACK, ModificationAudit
+from participant_portal_api.serializers.modification_audit import ModificationAuditCancelPortalSerializer
 from rest_framework import status
 from rest_framework.test import APIClient
 from user.models import UserExt
@@ -107,6 +112,47 @@ def test_review_succeeds_without_template(review, audit):
     audit.refresh_from_db()
     assert audit.status == ModificationAudit.Status.APPROVED
     assert not mail.outbox
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("other_action", ["approve", "cancel"])
+def test_concurrent_results_apply_only_once(monkeypatch, audit, superuser, requester, other_action):
+    both_validated = threading.Barrier(2)
+
+    def wait_for_other_request(validate):
+        def _validate(self, attrs):
+            attrs = validate(self, attrs)
+            with suppress(threading.BrokenBarrierError):
+                both_validated.wait(timeout=0.5)
+            return attrs
+
+        return _validate
+
+    for serializer_class in (ModificationAuditApprovalAdminSerializer, ModificationAuditCancelPortalSerializer):
+        monkeypatch.setattr(serializer_class, "validate", wait_for_other_request(serializer_class.validate))
+
+    requests = {
+        "approve": (superuser, URL.format(audit_id=audit.id, action="approve")),
+        "cancel": (requester, f"{PORTAL_URL}modification-audit/{audit.id}/cancel/"),
+    }
+    status_codes = []
+
+    def send(action: str) -> None:
+        user, url = requests[action]
+        try:
+            status_codes.append(_portal_client(user).patch(url, data={"reason": ""}, format="json").status_code)
+        finally:
+            connections.close_all()
+
+    threads = [threading.Thread(target=send, args=(action,)) for action in ("approve", other_action)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+
+    assert sorted(status_codes) == [status.HTTP_200_OK, status.HTTP_400_BAD_REQUEST]
+    audit.refresh_from_db()
+    assert len(mail.outbox) == int(audit.status == ModificationAudit.Status.APPROVED)
 
 
 @pytest.fixture
