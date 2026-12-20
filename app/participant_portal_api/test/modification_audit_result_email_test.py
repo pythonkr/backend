@@ -114,6 +114,16 @@ def test_review_succeeds_without_template(review, audit):
     assert not mail.outbox
 
 
+def test_mail_failure_is_reported_with_audit_id(review, audit, caplog):
+    EmailNotificationTemplate.objects.filter(code="modification_audit_approved").update(sent_from="")
+
+    review(audit, "approve")
+
+    assert not mail.outbox
+    [record] = [r for r in caplog.records if r.name == "slack_logger"]
+    assert str(audit.id) in record.getMessage()
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("other_action", ["approve", "cancel"])
 def test_concurrent_results_apply_only_once(monkeypatch, audit, superuser, requester, other_action):

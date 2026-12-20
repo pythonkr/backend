@@ -10,6 +10,13 @@ slack_logger = getLogger("slack_logger")
 
 @shared_task(ignore_result=True)
 def send_modification_audit_result_email(audit_id: str) -> None:
+    try:
+        _send_result_email(audit_id)
+    except Exception:
+        slack_logger.exception("수정 심사 결과 이메일 발송 중 예외가 발생했습니다. audit_id=%s", audit_id)
+
+
+def _send_result_email(audit_id: str) -> None:
     audit = ModificationAudit.objects.filter_active().select_related("created_by", "instance_type").get(id=audit_id)
     template_code = f"modification_audit_{audit.status}"
     template = EmailNotificationTemplate.objects.filter_active().filter(code=template_code).first()
