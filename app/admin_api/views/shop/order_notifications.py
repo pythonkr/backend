@@ -70,21 +70,21 @@ class _NotificationSendMixin(JsonSchemaMixin, SelectablesMixin, viewsets.Generic
 @extend_schema_view(
     **_schema(
         {
-            "preview": "주문 알림 발송 dry-run (recipient + context + missing_variables 조회)",
+            "preview": "주문 알림 발송 dry-run (발송 대상·제외 대상·상품별 건수 조회)",
             "render_preview": "주문 알림 렌더 미리보기 (첫 대상 기준 HTML)",
             "send": "주문 알림 발송 (filterset 으로 대상 주문 지정, 결제까지 간 주문만)",
         }
     )
 )
 class OrderNotificationAdminViewSet(_NotificationSendMixin):
-    """주문 단위 발송 — 주문 1건당 알림 1건. 수신처는 주문자.
+    """주문 단위 발송 — 주문 1건당 알림 1건 (`unique_recipient` 면 주문자당 1건). 수신처는 주문자.
 
     구매자에게 보내는 알림은 전부 이쪽 담당 — 상품 단위 발송은 항상 참가자에게 간다.
     """
 
     filterset_class = OrderAdminFilterSet
     serializer_class = OrderSendNotificationSerializer
-    # 환불 주문도 포함 — 환불 안내처럼 환불 이후에 보내야 하는 알림이 있다.
+    # 환불 주문은 `include_refunded` 로만 발송되지만, 미리보기의 제외 목록에 보여주기 위해 여기서는 거르지 않는다.
     queryset = (
         Order.objects.filter_active()
         .annotate(current_status=PaymentHistory.objects.latest_per_order_field("status"))
@@ -97,20 +97,25 @@ class OrderNotificationAdminViewSet(_NotificationSendMixin):
                 queryset=OrderProductRelation.objects.filter_active().prefetch_active_options(),
             ),
         )
+        # 사람 단위로 합칠 때 가장 먼저 산 주문이 기준이 된다.
+        .order_by("created_at", "pk")
     )
 
 
 @extend_schema_view(
     **_schema(
         {
-            "preview": "주문 상품 알림 발송 dry-run (recipient + context + missing_variables 조회)",
+            "preview": "주문 상품 알림 발송 dry-run (발송 대상·제외 대상·상품별 건수 조회)",
             "render_preview": "주문 상품 알림 렌더 미리보기 (첫 대상 기준 HTML)",
             "send": "주문 상품 알림 발송 (filterset 으로 대상 상품 지정, 상품별 QR)",
         }
     )
 )
 class OrderProductNotificationAdminViewSet(_NotificationSendMixin):
-    """상품(OPR) 단위 발송 — 티켓 N 장이면 알림 N 건. 수신처는 참가자, `scancode_url` 은 상품 QR."""
+    """상품(OPR) 단위 발송 — 티켓 N 장이면 알림 N 건 (`unique_recipient` 면 참가자당 1건).
+
+    수신처는 참가자, `scancode_url` 은 상품 QR.
+    """
 
     filterset_class = OrderProductRelationAdminFilterSet
     serializer_class = OrderProductSendNotificationSerializer

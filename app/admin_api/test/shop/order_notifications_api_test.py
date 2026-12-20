@@ -26,7 +26,9 @@ def test_notification_preview_returns_recipients_for_completed_order(api_client,
     assert response.status_code == HTTP_200_OK
     # 서버에서 isoformat 문자열로 변환된 채로 응답 / DB 저장 (JSONField datetime 미지원 회피).
     first_paid_at_str = completed_order.first_paid_at.isoformat()
-    assert response.json() == {
+    body = response.json()
+    assert body.pop("preview_token")
+    assert body == {
         "template_variables": ["customer_email", "customer_name", "first_paid_price", "order_name"],
         "recipients": [
             {
@@ -43,10 +45,17 @@ def test_notification_preview_returns_recipients_for_completed_order(api_client,
                     "성명": "홍길동",
                     "소속": "",
                 },
-                "dedupe_key": "",
+                "dedupe_key": str(completed_order.id),
+                "key": str(completed_order.id),
+                "merged_keys": [str(completed_order.id)],
+                "product_name": completed_order.name,
+                "status": "결제 완료",
                 "missing_variables": [],
+                "conflicting_variables": [],
             }
         ],
+        "skipped": [],
+        "breakdown": [{"product_name": completed_order.name, "status": "결제 완료", "count": 1}],
     }
 
 
@@ -58,7 +67,9 @@ def test_notification_preview_includes_free_completed_order(api_client, order_em
     )
 
     assert response.status_code == HTTP_200_OK
-    assert response.json() == {
+    body = response.json()
+    assert body.pop("preview_token")
+    assert body == {
         "template_variables": ["customer_email", "customer_name", "first_paid_price", "order_name"],
         "recipients": [
             {
@@ -75,10 +86,17 @@ def test_notification_preview_includes_free_completed_order(api_client, order_em
                     "성명": order.customer_info.name,
                     "소속": "",
                 },
-                "dedupe_key": "",
+                "dedupe_key": str(order.id),
+                "key": str(order.id),
+                "merged_keys": [str(order.id)],
+                "product_name": order.name,
+                "status": "결제 완료",
                 "missing_variables": [],
+                "conflicting_variables": [],
             }
         ],
+        "skipped": [],
+        "breakdown": [{"product_name": order.name, "status": "결제 완료", "count": 1}],
     }
 
 
@@ -96,10 +114,31 @@ def test_notification_preview_rejects_unknown_template_id(api_client, order_fact
 
 
 @pytest.mark.django_db
-def test_notification_preview_includes_refunded_orders(api_client, order_email_template, order_factory):
+def test_notification_preview_skips_refunded_orders_by_default(api_client, order_email_template, order_factory):
     order = order_factory(status="refunded")
     response = OrderNotificationsAdminApi(http_client=api_client).preview(
         {"channel": "email", "template_id": str(order_email_template.id)}
+    )
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["recipients"] == []
+    assert response.json()["skipped"] == [
+        {
+            "key": str(order.id),
+            "merged_keys": [str(order.id)],
+            "recipient": order.customer_info.email,
+            "product_name": order.name,
+            "status": "전액 환불함",
+            "skip_code": "refunded",
+            "skip_reason": "환불된 건입니다.",
+        }
+    ]
+
+
+@pytest.mark.django_db
+def test_notification_preview_includes_refunded_orders_when_requested(api_client, order_email_template, order_factory):
+    order = order_factory(status="refunded")
+    response = OrderNotificationsAdminApi(http_client=api_client).preview(
+        {"channel": "email", "template_id": str(order_email_template.id), "include_refunded": True}
     )
     assert response.status_code == HTTP_200_OK
     [recipient] = response.json()["recipients"]
@@ -141,6 +180,8 @@ def test_notification_preview_skips_order_without_customer_info(api_client, orde
     )
     assert response.status_code == HTTP_200_OK
     assert response.json()["recipients"] == []
+    [skipped] = response.json()["skipped"]
+    assert (skipped["key"], skipped["skip_code"]) == (str(completed_order.id), "no_contact")
 
 
 @pytest.mark.django_db
@@ -153,6 +194,8 @@ def test_notification_preview_skips_order_with_empty_recipient_field(api_client,
     )
     assert response.status_code == HTTP_200_OK
     assert response.json()["recipients"] == []
+    [skipped] = response.json()["skipped"]
+    assert (skipped["key"], skipped["skip_code"]) == (str(completed_order.id), "no_contact")
 
 
 @pytest.mark.django_db
@@ -195,3 +238,26 @@ def test_notification_send_rejects_when_recipients_have_missing_template_variabl
     )
     assert response.status_code == HTTP_400_BAD_REQUEST
     assert "missing_context_variables" in str(response.json())
+
+
+@pytest.mark.django_db
+def test_notification_send_delivers_each_order_of_same_customer(api_client, order_email_template, order_factory):
+    orders = [order_factory(status="completed") for _ in range(2)]
+    response = OrderNotificationsAdminApi(http_client=api_client).send(
+        {"channel": "email", "template_id": str(order_email_template.id)}
+    )
+    assert response.status_code == HTTP_201_CREATED
+    history = EmailNotificationHistory.objects.get(id=response.json()["id"])
+    assert {s.dedupe_key for s in history.sent_to_list.all()} == {str(o.id) for o in orders}
+
+
+@pytest.mark.django_db
+def test_notification_send_unique_recipient_sends_once_per_customer(api_client, order_email_template, order_factory):
+    for _ in range(2):
+        order_factory(status="completed")
+    response = OrderNotificationsAdminApi(http_client=api_client).send(
+        {"channel": "email", "template_id": str(order_email_template.id), "unique_recipient": True}
+    )
+    assert response.status_code == HTTP_201_CREATED
+    history = EmailNotificationHistory.objects.get(id=response.json()["id"])
+    assert history.sent_to_list.get().recipient == "customer@example.com"

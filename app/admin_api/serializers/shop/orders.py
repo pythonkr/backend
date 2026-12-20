@@ -1,12 +1,17 @@
+from functools import cached_property
+from hashlib import sha256
+from json import dumps as json_dumps
 from typing import Any
 
 from admin_api.serializers.notification import HISTORY_ADMIN_SERIALIZER_BY_CHANNEL
 from core.const.serializer import COMMON_ADMIN_FIELDS
+from core.exception_handler import ConflictError
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from core.serializer.skip_none_list_serializer import SkipNoneListSerializer
+from django.core.serializers.json import DjangoJSONEncoder
 from notification.channels import NotificationChannel
-from notification.models.base import Recipient
+from notification.recipients import RecipientRow, ResolvedRecipients, SkipCode, resolve_recipients
 from rest_framework import serializers
 from shop.order.models import (
     CustomerInfo,
@@ -16,7 +21,7 @@ from shop.order.models import (
     OrderProductRelationTag,
     TicketInfo,
 )
-from shop.payment_history.models import PaymentHistory
+from shop.payment_history.models import PaymentHistory, PaymentHistoryStatus
 from shop.product.models import Product
 from user.models import UserExt
 
@@ -168,54 +173,46 @@ def _option_response_context(order_product_rel: OrderProductRelation) -> dict[st
     }
 
 
-class _OrderRecipientItemSerializer(serializers.Serializer):
-    """Order → Recipient ({recipient, context, dedupe_key}) 변환.
+class _OrderRecipientRowSerializer(serializers.Serializer):
+    """Order → RecipientRow 변환. 활성 상품이 없는 주문만 건너뛰고(None), 연락처가 없는 주문은 빈 recipient 로 남긴다.
 
-    customer_info / 첫 상품 / recipient 부재 시 None 반환. None-skip 의미를 가지므로
-    반드시 `SkipNoneListSerializer` (Meta.list_serializer_class) 와 함께 `many=True` 로 사용 — 단독 사용 시 호출자가 None 처리 책임.
+    None-skip 의미를 가지므로 반드시 `SkipNoneListSerializer` (Meta.list_serializer_class) 와 함께 `many=True` 로 사용.
     """
-
-    recipient = serializers.CharField()
-    context = serializers.JSONField()
-    dedupe_key = serializers.CharField(allow_blank=True)
 
     class Meta:
         list_serializer_class = SkipNoneListSerializer
 
-    def to_representation(self, order: Order) -> Recipient | None:
+    def to_representation(self, order: Order) -> RecipientRow | None:
         channel: NotificationChannel = self.context["channel"]
 
-        if not (customer_info := getattr(order, "customer_info", None)):
-            return None
-        if not (recipient := getattr(customer_info, CUSTOMER_INFO_RECIPIENT_ATTR_BY_CHANNEL[channel], "")):
-            return None
         if not (order_product_rel := next(iter(order.products.all()), None)):
             return None
 
-        ctx = _option_response_context(order_product_rel) | order.build_notification_context()
-        return {"recipient": recipient, "context": ctx | self.context["context_override"], "dedupe_key": ""}
+        recipient, ctx = "", {}
+        if customer_info := getattr(order, "customer_info", None):
+            recipient = getattr(customer_info, CUSTOMER_INFO_RECIPIENT_ATTR_BY_CHANNEL[channel], "") or ""
+            ctx = _option_response_context(order_product_rel) | order.build_notification_context()
+
+        return RecipientRow(
+            key=str(order.id),
+            recipient=recipient,
+            context=ctx | self.context["context_override"],
+            dedupe_key=str(order.id),
+            product_name=order.name,
+            status=PaymentHistoryStatus(order.current_status).label,
+            is_refunded=order.current_status == PaymentHistoryStatus.refunded,
+        )
 
 
-class _OrderProductRecipientItemSerializer(serializers.Serializer):
-    """OrderProductRelation → Recipient 변환. None-skip 규약은 `_OrderRecipientItemSerializer` 와 동일.
-
-    한 주문에서 여러 건이 나오므로 같은 수신자 중복을 허용하기 위해 `dedupe_key` 에 OPR id 를 싣는다.
-    """
-
-    recipient = serializers.CharField()
-    context = serializers.JSONField()
-    dedupe_key = serializers.CharField(allow_blank=True)
+class _OrderProductRecipientRowSerializer(serializers.Serializer):
+    """OrderProductRelation → RecipientRow 변환."""
 
     class Meta:
         list_serializer_class = SkipNoneListSerializer
 
-    def to_representation(self, opr: OrderProductRelation) -> Recipient | None:
+    def to_representation(self, opr: OrderProductRelation) -> RecipientRow:
         channel: NotificationChannel = self.context["channel"]
-
-        if (participant := opr.participant_info) is None:
-            return None
-        if not (recipient := getattr(participant, CUSTOMER_INFO_RECIPIENT_ATTR_BY_CHANNEL[channel], "")):
-            return None
+        participant = opr.participant_info
 
         ctx: dict[str, Any] = {}
         if (order := opr.order) is not None and getattr(order, "customer_info", None):
@@ -223,31 +220,72 @@ class _OrderProductRecipientItemSerializer(serializers.Serializer):
 
         ctx |= opr.build_notification_context(participant=participant) | _option_response_context(opr)
 
-        return {
-            "recipient": recipient,
-            "context": ctx | self.context["context_override"],
-            "dedupe_key": str(opr.id),
-        }
+        return RecipientRow(
+            key=str(opr.id),
+            recipient=getattr(participant, CUSTOMER_INFO_RECIPIENT_ATTR_BY_CHANNEL[channel], "") or "",
+            context=ctx | self.context["context_override"],
+            dedupe_key=str(opr.id),
+            product_name=opr.product.name,
+            status=opr.get_status_display(),
+            is_refunded=opr.status == OrderProductRelation.OrderProductStatus.refunded,
+        )
 
 
 class OrderSendNotificationPreviewResponseSerializer(JsonSchemaSerializer, serializers.Serializer):
-    class RecipientItemSerializer(JsonSchemaSerializer, serializers.Serializer):
-        recipient = serializers.CharField()
+    class BaseRowSerializer(JsonSchemaSerializer, serializers.Serializer):
+        key = serializers.CharField(help_text="excluded_keys / recipient_overrides 에 쓰는 식별자")
+        merged_keys = serializers.ListField(
+            child=serializers.CharField(), help_text="unique_recipient 로 합쳐진 원래 건들의 key"
+        )
+        recipient = serializers.CharField(allow_blank=True)
+        product_name = serializers.CharField(allow_blank=True)
+        status = serializers.CharField(allow_blank=True)
+
+    class RecipientItemSerializer(BaseRowSerializer):
         context = serializers.JSONField()
         dedupe_key = serializers.CharField(allow_blank=True)
         missing_variables = serializers.ListField(child=serializers.CharField())
+        conflicting_variables = serializers.ListField(
+            child=serializers.CharField(), help_text="합쳐진 건들 사이에서 값이 서로 다른 템플릿 변수"
+        )
+
+    class SkippedItemSerializer(BaseRowSerializer):
+        skip_code = serializers.ChoiceField(choices=[(c.value, c.value) for c in SkipCode])
+        skip_reason = serializers.CharField()
+
+    class BreakdownItemSerializer(JsonSchemaSerializer, serializers.Serializer):
+        product_name = serializers.CharField(allow_blank=True)
+        status = serializers.CharField(allow_blank=True)
+        count = serializers.IntegerField()
 
     template_variables = serializers.ListField(child=serializers.CharField())
     recipients = RecipientItemSerializer(many=True)
+    skipped = SkippedItemSerializer(many=True)
+    breakdown = BreakdownItemSerializer(many=True, help_text="합치기 전 발송 대상 건수 (상품·상태별)")
+    preview_token = serializers.CharField(help_text="send 에 넘기면 미리보기와 달라졌을 때 409")
 
 
 class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializer):
-    recipient_item_serializer_class: type[serializers.Serializer] = _OrderRecipientItemSerializer
-    empty_recipients_message = "발송 대상이 없습니다 (filterset 결과 0건 또는 customer_info/첫 상품 부재)."
+    recipient_row_serializer_class: type[serializers.Serializer] = _OrderRecipientRowSerializer
+    empty_recipients_message = "발송 대상이 없습니다 (filterset 결과 0건이거나 모두 제외됨)."
 
     channel = serializers.ChoiceField(choices=NotificationChannel.choices)
     template_id = serializers.UUIDField()
     context_override = serializers.JSONField(required=False, default=dict)
+    unique_recipient = serializers.BooleanField(
+        default=False, help_text="같은 수신처는 한 건으로 합친다 (사람 단위 발송)"
+    )
+    first_value_variables = serializers.ListField(
+        child=serializers.CharField(),
+        default=list,
+        help_text="합칠 때 값이 서로 달라도 첫 건의 값을 쓰기로 확인한 템플릿 변수",
+    )
+    excluded_keys = serializers.ListField(child=serializers.CharField(), default=list)
+    recipient_overrides = serializers.DictField(
+        child=serializers.CharField(), default=dict, help_text="{key: 수신처}. 저장된 참가자 정보는 바꾸지 않는다"
+    )
+    include_refunded = serializers.BooleanField(default=False)
+    preview_token = serializers.CharField(required=False)
 
     def validate_channel(self, value: str) -> NotificationChannel:
         return NotificationChannel(value)
@@ -259,53 +297,82 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
         # downstream 은 template 만 사용; template_id 는 input round-trip 용으로 남김.
         return {**attrs, "template": t}
 
-    def _build_recipient_items(self) -> list[Recipient]:
-        return self.recipient_item_serializer_class(
-            instance=self.instance,
-            many=True,
-            context=self.validated_data,
-        ).data
+    @cached_property
+    def _resolved(self) -> ResolvedRecipients:
+        data = self.validated_data
+        rows = self.recipient_row_serializer_class(instance=self.instance, many=True, context=data).data
+        # 조용히 무시하면 제외·주소 변경이 빠진 채로 발송된다.
+        for name in ("excluded_keys", "recipient_overrides"):
+            if unknown := sorted(set(data[name]) - {row.key for row in rows}):
+                raise serializers.ValidationError({name: f"발송 대상에 없는 key입니다: {', '.join(unknown)}"})
+        return resolve_recipients(
+            rows,
+            channel=data["channel"],
+            template_variables=data["template"].template_variables,
+            unique_recipient=data["unique_recipient"],
+            first_value_variables=data["first_value_variables"],
+            excluded_keys=data["excluded_keys"],
+            recipient_overrides=data["recipient_overrides"],
+            include_refunded=data["include_refunded"],
+        )
+
+    @cached_property
+    def _preview_token(self) -> str:
+        template = self.validated_data["template"]
+        content = [
+            template.id,
+            template.data,
+            template.sent_from,
+            [r.to_recipient() for r in self._resolved.recipients],
+        ]
+        return sha256(json_dumps(content, cls=DjangoJSONEncoder, sort_keys=True).encode()).hexdigest()
 
     def build_preview_response(self) -> OrderSendNotificationPreviewResponseSerializer:
-        template_vars = self.validated_data["template"].template_variables
         return OrderSendNotificationPreviewResponseSerializer(
             instance={
-                "template_variables": sorted(template_vars),
-                "recipients": [
-                    {**i, "missing_variables": sorted(template_vars - i["context"].keys())}
-                    for i in self._build_recipient_items()
-                ],
+                "template_variables": sorted(self.validated_data["template"].template_variables),
+                "recipients": self._resolved.recipients,
+                "skipped": self._resolved.skipped,
+                "breakdown": self._resolved.breakdown,
+                "preview_token": self._preview_token,
             },
         )
 
     def build_rendered_html(self) -> str:
-        """filterset 에 걸린 첫 대상의 context 로 렌더한 HTML — 특정 건을 보려면 `?id=` 로 좁힌다."""
-        if not (items := self._build_recipient_items()):
+        """발송 대상 중 첫 건의 context 로 렌더한 HTML — 특정 건을 보려면 `?id=` 로 좁힌다."""
+        if not (rows := self._resolved.recipients):
             raise serializers.ValidationError(self.empty_recipients_message)
-        return self.validated_data["template"].build_preview_sent_to(items[0]["context"]).render_as_html()
+        return self.validated_data["template"].build_preview_sent_to(rows[0].context).render_as_html()
 
     def build_send_response(self) -> serializers.Serializer:
-        if not (items := self._build_recipient_items()):
+        if not (rows := self._resolved.recipients):
             raise serializers.ValidationError(self.empty_recipients_message)
-        channel: NotificationChannel = self.validated_data["channel"]
-        template = self.validated_data["template"]
-        if invalid := [
-            {**i, "missing_variables": missing}
-            for i in items
-            if (missing := sorted(template.template_variables - i["context"].keys()))
+        if self.validated_data.get("preview_token", self._preview_token) != self._preview_token:
+            raise ConflictError("미리보기 이후 발송 대상이나 내용이 바뀌었습니다. 다시 미리보기해 주세요.")
+        if missing := [
+            {"recipient": r.recipient, "missing_variables": r.missing_variables} for r in rows if r.missing_variables
         ]:
-            raise serializers.ValidationError({"missing_context_variables": invalid})
+            raise serializers.ValidationError({"missing_context_variables": missing})
+        if conflicting := [
+            {"recipient": r.recipient, "conflicting_variables": r.conflicting_variables}
+            for r in rows
+            if r.conflicting_variables
+        ]:
+            raise serializers.ValidationError({"conflicting_context_variables": conflicting})
 
         # create_for_recipients (DB write) + history.send() (Celery dispatch on commit).
-        history = channel.history_class.objects.create_for_recipients(template=template, recipients=items)
+        channel: NotificationChannel = self.validated_data["channel"]
+        history = channel.history_class.objects.create_for_recipients(
+            template=self.validated_data["template"],
+            recipients=[r.to_recipient() for r in rows],
+        )
         history.send()
         history.refresh_from_db()
         return HISTORY_ADMIN_SERIALIZER_BY_CHANNEL[channel](instance=history)
 
 
 class OrderProductSendNotificationSerializer(OrderSendNotificationSerializer):
-    recipient_item_serializer_class = _OrderProductRecipientItemSerializer
-    empty_recipients_message = "발송 대상이 없습니다 (filterset 결과 0건 또는 참가자/주문자 정보 부재)."
+    recipient_row_serializer_class = _OrderProductRecipientRowSerializer
 
 
 class OrderProductRelationTagAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):

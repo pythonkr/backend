@@ -4,8 +4,15 @@ from urllib.parse import urljoin
 import pytest
 from admin_api.test.helpers import OrderProductNotificationsAdminApi
 from django.conf import settings
+from notification.models import NHNCloudSMSNotificationHistory
 from notification.models.email import EmailNotificationHistory, EmailNotificationTemplate
-from rest_framework.status import HTTP_200_OK, HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_403_FORBIDDEN
+from rest_framework.status import (
+    HTTP_200_OK,
+    HTTP_201_CREATED,
+    HTTP_400_BAD_REQUEST,
+    HTTP_403_FORBIDDEN,
+    HTTP_409_CONFLICT,
+)
 from shop.order.models import CustomerInfo, OrderProductRelation, TicketInfo
 
 
@@ -147,19 +154,22 @@ def test_opr_notification_preview_falls_back_to_customer_info(api_client, opr_em
 
 
 @pytest.mark.django_db
-def test_opr_notification_preview_includes_refunded_product(api_client, opr_email_template, two_ticket_order):
+def test_opr_notification_preview_skips_refunded_product_unless_requested(
+    api_client, opr_email_template, two_ticket_order
+):
     refunded = two_ticket_order.products.first()
     refunded.status = OrderProductRelation.OrderProductStatus.refunded
     refunded.save()
+    api = OrderProductNotificationsAdminApi(http_client=api_client)
+    payload = {"channel": "email", "template_id": str(opr_email_template.id)}
 
-    response = OrderProductNotificationsAdminApi(http_client=api_client).preview(
-        {"channel": "email", "template_id": str(opr_email_template.id)}
-    )
+    body = api.preview(payload).json()
+    assert str(refunded.id) not in {r["key"] for r in body["recipients"]}
+    assert [(r["key"], r["skip_code"]) for r in body["skipped"]] == [(str(refunded.id), "refunded")]
 
-    assert response.status_code == HTTP_200_OK
-    recipients = response.json()["recipients"]
-    assert len(recipients) == 2
-    assert str(refunded.id) in {r["dedupe_key"] for r in recipients}
+    body = api.preview(payload | {"include_refunded": True}).json()
+    assert str(refunded.id) in {r["key"] for r in body["recipients"]}
+    assert body["skipped"] == []
 
 
 @pytest.mark.django_db
@@ -167,7 +177,7 @@ def test_opr_notification_preview_includes_fully_refunded_order(api_client, opr_
     order = order_factory(status="refunded")
 
     response = OrderProductNotificationsAdminApi(http_client=api_client).preview(
-        {"channel": "email", "template_id": str(opr_email_template.id)}
+        {"channel": "email", "template_id": str(opr_email_template.id), "include_refunded": True}
     )
 
     assert response.status_code == HTTP_200_OK
@@ -398,3 +408,136 @@ def test_opr_notification_render_escapes_participant_supplied_html(api_client, o
     body = response.content.decode()
     assert payload not in body
     assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in body
+
+
+@pytest.fixture
+def notice_email_template(superuser) -> EmailNotificationTemplate:
+    return EmailNotificationTemplate.objects.create(
+        code="notice",
+        title="공지",
+        sent_from="from@example.com",
+        data='{"title":"공지","body":"{{ participant_name }}님 안내드립니다"}',
+        created_by=superuser,
+        updated_by=superuser,
+    )
+
+
+@pytest.mark.django_db
+def test_opr_notification_unique_recipient_merges_tickets_of_same_person(
+    api_client, notice_email_template, two_ticket_order
+):
+    api = OrderProductNotificationsAdminApi(http_client=api_client)
+    payload = {"channel": "email", "template_id": str(notice_email_template.id), "unique_recipient": True}
+
+    body = api.preview(payload).json()
+    [recipient] = body["recipients"]
+    assert set(recipient["merged_keys"]) == {str(p.id) for p in two_ticket_order.products.all()}
+    assert recipient["conflicting_variables"] == []
+    assert [item["count"] for item in body["breakdown"]] == [2]
+
+    response = api.send(payload | {"preview_token": body["preview_token"]})
+    assert response.status_code == HTTP_201_CREATED
+    history = EmailNotificationHistory.objects.get(id=response.json()["id"])
+    assert history.sent_to_list.get().dedupe_key == ""
+
+
+@pytest.mark.django_db
+def test_opr_notification_unique_recipient_blocks_per_ticket_variables_until_confirmed(
+    api_client, opr_email_template, two_ticket_order
+):
+    api = OrderProductNotificationsAdminApi(http_client=api_client)
+    payload = {"channel": "email", "template_id": str(opr_email_template.id), "unique_recipient": True}
+
+    [recipient] = api.preview(payload).json()["recipients"]
+    assert recipient["conflicting_variables"] == ["scancode_url"]
+
+    response = api.send(payload)
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert "conflicting_context_variables" in str(response.json())
+    assert not EmailNotificationHistory.objects.exists()
+
+    response = api.send(payload | {"first_value_variables": ["scancode_url"]})
+    assert response.status_code == HTTP_201_CREATED
+
+
+@pytest.mark.django_db
+def test_opr_notification_excludes_and_overrides_recipients(api_client, opr_email_template, two_ticket_order):
+    first, second = two_ticket_order.products.order_by("created_at")
+    api = OrderProductNotificationsAdminApi(http_client=api_client)
+    payload = {
+        "channel": "email",
+        "template_id": str(opr_email_template.id),
+        "excluded_keys": [str(first.id)],
+        "recipient_overrides": {str(second.id): "fixed@example.com"},
+    }
+
+    body = api.preview(payload).json()
+    assert [(r["key"], r["skip_code"]) for r in body["skipped"]] == [(str(first.id), "excluded")]
+
+    response = api.send(payload | {"preview_token": body["preview_token"]})
+    assert response.status_code == HTTP_201_CREATED
+    history = EmailNotificationHistory.objects.get(id=response.json()["id"])
+    assert history.sent_to_list.get().recipient == "fixed@example.com"
+    second.order.customer_info.refresh_from_db()
+    assert second.order.customer_info.email == "customer@example.com"
+
+
+@pytest.mark.django_db
+def test_opr_notification_send_rejects_when_targets_changed_after_preview(
+    api_client, opr_email_template, order_factory
+):
+    order_factory(status="completed")
+    api = OrderProductNotificationsAdminApi(http_client=api_client)
+    payload = {"channel": "email", "template_id": str(opr_email_template.id)}
+    token = api.preview(payload).json()["preview_token"]
+    assert api.preview(payload).json()["preview_token"] == token
+
+    order_factory(status="completed")
+
+    response = api.send(payload | {"preview_token": token})
+    assert response.status_code == HTTP_409_CONFLICT
+    assert not EmailNotificationHistory.objects.exists()
+
+
+@pytest.mark.django_db
+def test_opr_notification_sms_normalizes_korean_and_skips_foreign_numbers(api_client, sms_template, two_ticket_order):
+    korean, foreign = two_ticket_order.products.order_by("created_at")
+    TicketInfo.objects.create(order_product_relation=korean, name="국내", phone="+821099998888", email="a@example.com")
+    TicketInfo.objects.create(order_product_relation=foreign, name="해외", phone="+886912345678", email="b@example.com")
+    api = OrderProductNotificationsAdminApi(http_client=api_client)
+    payload = {"channel": "nhn_cloud_sms", "template_id": str(sms_template.id), "context_override": {"name": "공통"}}
+
+    [skipped] = api.preview(payload).json()["skipped"]
+    assert (skipped["key"], skipped["skip_code"]) == (str(foreign.id), "invalid_recipient")
+    assert skipped["skip_reason"] == "해외 번호로는 문자를 보낼 수 없습니다."
+
+    response = api.send(payload)
+    assert response.status_code == HTTP_201_CREATED
+    history = NHNCloudSMSNotificationHistory.objects.get(id=response.json()["id"])
+    assert history.sent_to_list.get().recipient == "01099998888"
+
+
+@pytest.mark.django_db
+def test_opr_notification_event_filter_scopes_to_event(api_client, opr_email_template, used_ticket_opr, order_factory):
+    order_factory(status="completed", is_ticket=False)
+
+    response = OrderProductNotificationsAdminApi(http_client=api_client).preview(
+        {"channel": "email", "template_id": str(opr_email_template.id)},
+        params={"event_id": str(used_ticket_opr.product.category.event_id)},
+    )
+
+    assert [r["key"] for r in response.json()["recipients"]] == [str(used_ticket_opr.id)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("field", ["excluded_keys", "recipient_overrides"])
+def test_opr_notification_rejects_unknown_keys(api_client, opr_email_template, ticket_opr, field):
+    value = {"excluded_keys": ["unknown"], "recipient_overrides": {"unknown": "a@example.com"}}[field]
+
+    response = OrderProductNotificationsAdminApi(http_client=api_client).send(
+        {"channel": "email", "template_id": str(opr_email_template.id), field: value}
+    )
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert [e["attr"] for e in response.json()["errors"]] == [field]
+    assert not EmailNotificationHistory.objects.exists()
