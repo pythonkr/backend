@@ -410,24 +410,12 @@ def test_opr_notification_render_escapes_participant_supplied_html(api_client, o
     assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in body
 
 
-@pytest.fixture
-def notice_email_template(superuser) -> EmailNotificationTemplate:
-    return EmailNotificationTemplate.objects.create(
-        code="notice",
-        title="공지",
-        sent_from="from@example.com",
-        data='{"title":"공지","body":"{{ participant_name }}님 안내드립니다"}',
-        created_by=superuser,
-        updated_by=superuser,
-    )
-
-
 @pytest.mark.django_db
 def test_opr_notification_unique_recipient_merges_tickets_of_same_person(
-    api_client, notice_email_template, two_ticket_order
+    api_client, order_email_template, two_ticket_order
 ):
     api = OrderProductNotificationsAdminApi(http_client=api_client)
-    payload = {"channel": "email", "template_id": str(notice_email_template.id), "unique_recipient": True}
+    payload = {"channel": "email", "template_id": str(order_email_template.id), "unique_recipient": True}
 
     body = api.preview(payload).json()
     [recipient] = body["recipients"]
@@ -530,10 +518,11 @@ def test_opr_notification_event_filter_scopes_to_event(api_client, opr_email_tem
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("field", ["excluded_keys", "recipient_overrides"])
-def test_opr_notification_rejects_unknown_keys(api_client, opr_email_template, ticket_opr, field):
-    value = {"excluded_keys": ["unknown"], "recipient_overrides": {"unknown": "a@example.com"}}[field]
-
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("excluded_keys", ["unknown"]), ("recipient_overrides", {"unknown": "a@example.com"})],
+)
+def test_opr_notification_rejects_unknown_keys(api_client, opr_email_template, ticket_opr, field, value):
     response = OrderProductNotificationsAdminApi(http_client=api_client).send(
         {"channel": "email", "template_id": str(opr_email_template.id), field: value}
     )

@@ -8,7 +8,6 @@ from core.const.serializer import COMMON_ADMIN_FIELDS
 from core.exception_handler import ConflictError
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
-from core.serializer.skip_none_list_serializer import SkipNoneListSerializer
 from django.core.serializers.json import DjangoJSONEncoder
 from notification.channels import NotificationChannel
 from notification.recipients import RecipientRow, ResolvedRecipients, SkipCode, resolve_recipients
@@ -173,64 +172,6 @@ def _option_response_context(order_product_rel: OrderProductRelation) -> dict[st
     }
 
 
-class _OrderRecipientRowSerializer(serializers.Serializer):
-    """Order → RecipientRow 변환. 활성 상품이 없는 주문만 건너뛰고(None), 연락처가 없는 주문은 빈 recipient 로 남긴다.
-
-    None-skip 의미를 가지므로 반드시 `SkipNoneListSerializer` (Meta.list_serializer_class) 와 함께 `many=True` 로 사용.
-    """
-
-    class Meta:
-        list_serializer_class = SkipNoneListSerializer
-
-    def to_representation(self, order: Order) -> RecipientRow | None:
-        channel: NotificationChannel = self.context["channel"]
-
-        if not (order_product_rel := next(iter(order.products.all()), None)):
-            return None
-
-        recipient, ctx = "", {}
-        if customer_info := getattr(order, "customer_info", None):
-            recipient = getattr(customer_info, CUSTOMER_INFO_RECIPIENT_ATTR_BY_CHANNEL[channel], "") or ""
-            ctx = _option_response_context(order_product_rel) | order.build_notification_context()
-
-        return RecipientRow(
-            key=str(order.id),
-            recipient=recipient,
-            context=ctx | self.context["context_override"],
-            dedupe_key=str(order.id),
-            product_name=order.name,
-            status=PaymentHistoryStatus(order.current_status).label,
-            is_refunded=order.current_status == PaymentHistoryStatus.refunded,
-        )
-
-
-class _OrderProductRecipientRowSerializer(serializers.Serializer):
-    """OrderProductRelation → RecipientRow 변환."""
-
-    class Meta:
-        list_serializer_class = SkipNoneListSerializer
-
-    def to_representation(self, opr: OrderProductRelation) -> RecipientRow:
-        channel: NotificationChannel = self.context["channel"]
-        participant = opr.participant_info
-
-        ctx: dict[str, Any] = {}
-        if (order := opr.order) is not None and getattr(order, "customer_info", None):
-            ctx = order.build_notification_context()
-
-        ctx |= opr.build_notification_context(participant=participant) | _option_response_context(opr)
-
-        return RecipientRow(
-            key=str(opr.id),
-            recipient=getattr(participant, CUSTOMER_INFO_RECIPIENT_ATTR_BY_CHANNEL[channel], "") or "",
-            context=ctx | self.context["context_override"],
-            dedupe_key=str(opr.id),
-            product_name=opr.product.name,
-            status=opr.get_status_display(),
-            is_refunded=opr.status == OrderProductRelation.OrderProductStatus.refunded,
-        )
-
-
 class OrderSendNotificationPreviewResponseSerializer(JsonSchemaSerializer, serializers.Serializer):
     class BaseRowSerializer(JsonSchemaSerializer, serializers.Serializer):
         key = serializers.CharField(help_text="excluded_keys / recipient_overrides 에 쓰는 식별자")
@@ -250,7 +191,7 @@ class OrderSendNotificationPreviewResponseSerializer(JsonSchemaSerializer, seria
         )
 
     class SkippedItemSerializer(BaseRowSerializer):
-        skip_code = serializers.ChoiceField(choices=[(c.value, c.value) for c in SkipCode])
+        skip_code = serializers.ChoiceField(choices=SkipCode.choices)
         skip_reason = serializers.CharField()
 
     class BreakdownItemSerializer(JsonSchemaSerializer, serializers.Serializer):
@@ -266,7 +207,6 @@ class OrderSendNotificationPreviewResponseSerializer(JsonSchemaSerializer, seria
 
 
 class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializer):
-    recipient_row_serializer_class: type[serializers.Serializer] = _OrderRecipientRowSerializer
     empty_recipients_message = "발송 대상이 없습니다 (filterset 결과 0건이거나 모두 제외됨)."
 
     channel = serializers.ChoiceField(choices=NotificationChannel.choices)
@@ -297,10 +237,35 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
         # downstream 은 template 만 사용; template_id 는 input round-trip 용으로 남김.
         return {**attrs, "template": t}
 
+    def _get_contact(self, info: CustomerInfo | TicketInfo | None) -> str:
+        return getattr(info, CUSTOMER_INFO_RECIPIENT_ATTR_BY_CHANNEL[self.validated_data["channel"]], "")
+
+    def _get_skip_code(self, is_refunded: bool) -> SkipCode | None:
+        return SkipCode.REFUNDED if is_refunded and not self.validated_data["include_refunded"] else None
+
+    def _build_row(self, order: Order) -> RecipientRow | None:
+        if not (order_product_rel := next(iter(order.products.all()), None)):
+            return None
+
+        context: dict[str, Any] = {}
+        if customer_info := getattr(order, "customer_info", None):
+            context = _option_response_context(order_product_rel) | order.build_notification_context()
+        return RecipientRow(
+            key=str(order.id),
+            recipient=self._get_contact(customer_info),
+            context=context,
+            dedupe_key=str(order.id),
+            product_name=order.name,
+            status=PaymentHistoryStatus(order.current_status).label,
+            skip_code=self._get_skip_code(order.current_status == PaymentHistoryStatus.refunded),
+        )
+
     @cached_property
     def _resolved(self) -> ResolvedRecipients:
         data = self.validated_data
-        rows = self.recipient_row_serializer_class(instance=self.instance, many=True, context=data).data
+        rows = [row for obj in self.instance if (row := self._build_row(obj)) is not None]
+        for row in rows:
+            row.context |= data["context_override"]
         # 조용히 무시하면 제외·주소 변경이 빠진 채로 발송된다.
         for name in ("excluded_keys", "recipient_overrides"):
             if unknown := sorted(set(data[name]) - {row.key for row in rows}):
@@ -313,7 +278,6 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
             first_value_variables=data["first_value_variables"],
             excluded_keys=data["excluded_keys"],
             recipient_overrides=data["recipient_overrides"],
-            include_refunded=data["include_refunded"],
         )
 
     @cached_property
@@ -372,7 +336,21 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
 
 
 class OrderProductSendNotificationSerializer(OrderSendNotificationSerializer):
-    recipient_row_serializer_class = _OrderProductRecipientRowSerializer
+    def _build_row(self, opr: OrderProductRelation) -> RecipientRow:
+        participant = opr.participant_info
+        context: dict[str, Any] = {}
+        if opr.order is not None and getattr(opr.order, "customer_info", None):
+            context = opr.order.build_notification_context()
+        context |= opr.build_notification_context(participant=participant) | _option_response_context(opr)
+        return RecipientRow(
+            key=str(opr.id),
+            recipient=self._get_contact(participant),
+            context=context,
+            dedupe_key=str(opr.id),
+            product_name=opr.product.name,
+            status=opr.get_status_display(),
+            skip_code=self._get_skip_code(opr.status == OrderProductRelation.OrderProductStatus.refunded),
+        )
 
 
 class OrderProductRelationTagAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):

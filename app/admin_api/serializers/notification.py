@@ -22,7 +22,7 @@ from notification.models.base import (
     NotificationTemplateBase,
     UnhandledVariableHandling,
 )
-from notification.recipients import get_recipient_error, normalize_recipient
+from notification.recipients import get_recipient_error, get_recipient_identity, normalize_recipient
 from rest_framework import serializers
 
 
@@ -112,7 +112,7 @@ class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializ
         for sent_to in attrs["sent_to_list"]:
             error: dict[str, list[str]] = {}
             sent_to["recipient"] = normalize_recipient(self.channel, sent_to["recipient"])
-            identity = (sent_to["recipient"].casefold(), sent_to.get("dedupe_key", ""))
+            identity = (get_recipient_identity(sent_to["recipient"]), sent_to.get("dedupe_key", ""))
             if message := get_recipient_error(self.channel, sent_to["recipient"]):
                 error["recipient"] = [message]
             elif identity in seen:
@@ -175,7 +175,7 @@ class NHNCloudKakaoAlimTalkNotificationHistoryListAdminSerializer(_NotiHistoryLi
 
 
 class EmailNotificationHistoryAdminSerializer(_NotiHistoryAdminSerializerBase):
-    channel: ClassVar[NotificationChannel] = NotificationChannel.EMAIL
+    channel = NotificationChannel.EMAIL
 
     template = serializers.PrimaryKeyRelatedField(
         queryset=EmailNotificationTemplate.objects.filter_active(),
@@ -192,7 +192,7 @@ class EmailNotificationHistoryAdminSerializer(_NotiHistoryAdminSerializerBase):
 
 
 class NHNCloudSMSNotificationHistoryAdminSerializer(_NotiHistoryAdminSerializerBase):
-    channel: ClassVar[NotificationChannel] = NotificationChannel.NHN_CLOUD_SMS
+    channel = NotificationChannel.NHN_CLOUD_SMS
 
     template = serializers.PrimaryKeyRelatedField(
         queryset=NHNCloudSMSNotificationTemplate.objects.filter_active(),
@@ -209,7 +209,7 @@ class NHNCloudSMSNotificationHistoryAdminSerializer(_NotiHistoryAdminSerializerB
 
 
 class NHNCloudKakaoAlimTalkNotificationHistoryAdminSerializer(_NotiHistoryAdminSerializerBase):
-    channel: ClassVar[NotificationChannel] = NotificationChannel.NHN_CLOUD_KAKAO_ALIMTALK
+    channel = NotificationChannel.NHN_CLOUD_KAKAO_ALIMTALK
 
     template = serializers.PrimaryKeyRelatedField(
         queryset=NHNCloudKakaoAlimTalkNotificationTemplate.objects.filter_active(),
@@ -313,7 +313,10 @@ class NotificationHistoryRetryRequestAdminSerializer(serializers.Serializer):
 # ---- Channel → response serializer 매핑 -------------------------------------
 
 HISTORY_ADMIN_SERIALIZER_BY_CHANNEL: dict[NotificationChannel, type[_NotiHistoryAdminSerializerBase]] = {
-    NotificationChannel.EMAIL: EmailNotificationHistoryAdminSerializer,
-    NotificationChannel.NHN_CLOUD_SMS: NHNCloudSMSNotificationHistoryAdminSerializer,
-    NotificationChannel.NHN_CLOUD_KAKAO_ALIMTALK: NHNCloudKakaoAlimTalkNotificationHistoryAdminSerializer,
+    serializer_class.channel: serializer_class
+    for serializer_class in (
+        EmailNotificationHistoryAdminSerializer,
+        NHNCloudSMSNotificationHistoryAdminSerializer,
+        NHNCloudKakaoAlimTalkNotificationHistoryAdminSerializer,
+    )
 }
