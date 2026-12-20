@@ -88,7 +88,7 @@ class PresentationPortalSerializer(ModificationAuditCreationPortalSerializer, se
             result["speakers"] = [
                 s
                 for s in speakers
-                if s["user"]["id"] == current_user.pk
+                if s["user"]["id"] in current_user.own_account_ids
                 and (active_speaker_ids is None or str(s["id"]) in active_speaker_ids)
             ]
         else:

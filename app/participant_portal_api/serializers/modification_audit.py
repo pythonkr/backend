@@ -56,7 +56,9 @@ class ModificationAuditCreationPortalSerializer(serializers.ModelSerializer):
         return True if self.get_requested_modification_audit(obj) else False
 
     def get_requested_modification_audit_id(self, obj: models.Model) -> uuid.UUID | None:
-        if (mod_audit := self.get_requested_modification_audit(obj)) and mod_audit.created_by == get_current_user():
+        mod_audit = self.get_requested_modification_audit(obj)
+        current_user = get_current_user()
+        if mod_audit and current_user and mod_audit.created_by_id in current_user.own_account_ids:
             return mod_audit.id
 
         return None

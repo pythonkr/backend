@@ -5,7 +5,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core import mail
-from event.presentation.models import Presentation
+from event.presentation.models import Presentation, PresentationSpeaker
 from model_bakery import baker
 from notification.models import EmailNotificationHistorySentTo, EmailNotificationTemplate
 from notification.models.base import NotificationStatus
@@ -16,6 +16,7 @@ from user.models import UserExt
 from user.models.merge import UserMergeHistory
 
 SEED_DIR = settings.BASE_DIR / "notification" / "seed"
+PORTAL_URL = "/v1/participant-portal/"
 URL = "/v1/admin-api/participant_portal_api/modificationaudit/{audit_id}/{action}/"
 
 
@@ -108,23 +109,65 @@ def test_review_succeeds_without_template(review, audit):
     assert not mail.outbox
 
 
-def test_merged_requester_gets_mail_and_can_open_audit(review, audit, requester):
-    UserExt.objects.filter(pk=requester.pk).update(email="")
-    middle, final = (
-        UserExt.objects.create_user(username=name, email=f"{name}@example.com", nickname_ko=name)
-        for name in ("middle", "final")
+@pytest.fixture
+def final_account(requester):
+    """requester → middle → final 로 두 번 병합하는 함수. 최종 계정을 반환한다."""
+
+    def _merge() -> UserExt:
+        UserExt.objects.filter(pk=requester.pk).update(email="")
+        middle, final = (
+            UserExt.objects.create_user(username=name, email=f"{name}@example.com", nickname_ko=name)
+            for name in ("middle", "final")
+        )
+        for source, target in ((requester, middle), (middle, final)):
+            source.refresh_from_db()
+            UserMergeHistory.objects.create(source=source, target=target).merge()
+        return final
+
+    return _merge
+
+
+def _portal_client(user: UserExt) -> APIClient:
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
+def test_merged_requester_gets_mail_and_can_open_presentation_audit(review, requester, final_account):
+    speaker = baker.make(
+        PresentationSpeaker, user=requester, presentation=baker.make(Presentation, title_ko="이전 제목")
     )
-    for source, target in ((requester, middle), (middle, final)):
-        source.refresh_from_db()
-        UserMergeHistory.objects.create(source=source, target=target).merge()
+    url = f"{PORTAL_URL}presentation/{speaker.presentation_id}/"
+    payload = {"title_ko": "새 제목", "speakers": [{"id": str(speaker.id), "biography_ko": "새 소개", "image": None}]}
+    response = _portal_client(requester).patch(url, data=payload, format="json")
+    assert response.status_code == status.HTTP_200_OK, response.data
+    audit = ModificationAudit.objects.get()
+
+    client = _portal_client(final_account())
+    pending = client.get(url).json()
+    assert pending["requested_modification_audit_id"] == str(audit.id)
+    assert [s["biography_ko"] for s in pending["speakers"]] == ["새 소개"]
 
     review(audit, "approve")
 
     [message] = mail.outbox
     assert message.to == ["final@example.com"]
     assert "안녕하세요, final님" in message.body
+    preview = client.get(f"{PORTAL_URL}modification-audit/{audit.id}/preview/").json()
+    for side in ("original", "modified"):
+        assert [s["id"] for s in preview[side]["speakers"]] == [str(speaker.id)]
 
-    client = APIClient()
-    client.force_authenticate(user=final)
-    response = client.get(f"/v1/participant-portal/modification-audit/{audit.id}/")
-    assert response.status_code == status.HTTP_200_OK, response.data
+
+def test_profile_audit_of_merged_account_can_only_be_rejected(review, admin_client, requester, final_account):
+    audit = _create_audit(requester, requester)
+    final_account()
+
+    response = admin_client.patch(URL.format(audit_id=audit.id, action="approve"), data={}, format="json")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    audit.refresh_from_db()
+    assert audit.status == ModificationAudit.Status.REQUESTED
+    assert not mail.outbox
+
+    review(audit, "reject", {"reason": "병합된 계정"})
+    assert mail.outbox[0].to == ["final@example.com"]

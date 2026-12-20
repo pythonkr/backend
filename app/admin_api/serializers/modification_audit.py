@@ -67,8 +67,13 @@ class ModificationAuditApprovalAdminSerializer(serializers.ModelSerializer):
         fields = read_only_fields = ("id",)
 
     def validate(self, attrs: dict) -> dict:
-        if typing.cast(ModificationAudit, self.instance).status != ModificationAudit.Status.REQUESTED:
+        audit = typing.cast(ModificationAudit, self.instance)
+        if audit.status != ModificationAudit.Status.REQUESTED:
             raise serializers.ValidationError("심사가 진행 중인 수정 요청만 승인할 수 있습니다.")
+        if isinstance(audit.instance, UserExt) and audit.instance.merged_to_id:
+            raise serializers.ValidationError(
+                "다른 계정에 병합된 프로필의 수정 요청은 승인할 수 없습니다. 반려해주세요."
+            )
 
         return attrs
 
