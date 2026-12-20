@@ -1,5 +1,5 @@
 from json import loads as json_loads
-from typing import Any
+from typing import Any, ClassVar
 
 from core.const.serializer import COMMON_ADMIN_FIELDS
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
@@ -22,6 +22,7 @@ from notification.models.base import (
     NotificationTemplateBase,
     UnhandledVariableHandling,
 )
+from notification.recipients import get_recipient_error, normalize_recipient
 from rest_framework import serializers
 
 
@@ -47,7 +48,7 @@ def _validate_template_data(value: str, template_class: type[NotificationTemplat
 class _NotiHistorySentToAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
     class Meta:
         fields = COMMON_ADMIN_FIELDS + ("recipient", "dedupe_key", "context", "status", "failure_reason")
-        read_only_fields = (*COMMON_ADMIN_FIELDS, "dedupe_key", "status", "failure_reason")
+        read_only_fields = (*COMMON_ADMIN_FIELDS, "status", "failure_reason")
 
 
 class EmailNotificationHistorySentToAdminSerializer(_NotiHistorySentToAdminSerializerBase):
@@ -69,6 +70,8 @@ class NHNCloudKakaoAlimTalkNotificationHistorySentToAdminSerializer(_NotiHistory
 
 
 class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
+    channel: ClassVar[NotificationChannel]
+
     class SummarySerializer(serializers.Serializer):
         created = serializers.IntegerField(read_only=True)
         sending = serializers.IntegerField(read_only=True)
@@ -91,15 +94,43 @@ class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializ
     def validate_template_data(self, value: str) -> str:
         return _validate_template_data(value, self.Meta.model.template_class) if value else value
 
-    def create(self, validated_data: dict[str, Any]) -> NotificationHistoryBase:
+    def _get_template(self, data: dict[str, Any]) -> NotificationTemplateBase:
         # template이 명시되지 않은 templateless 경로면 transient (unsaved) template_class 인스턴스로 폴백.
         # Kakao는 template이 required + template_data/sent_from이 read-only라 or 우측이 실행되지 않음.
-        template = validated_data.get("template") or self.Meta.model.template_class(
-            data=validated_data.get("template_data") or "",
-            sent_from=validated_data.get("sent_from") or "",
+        return data.get("template") or self.Meta.model.template_class(
+            data=data.get("template_data") or "",
+            sent_from=data.get("sent_from") or "",
         )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        attrs = super().validate(attrs)
+        template_variables = self._get_template(attrs).template_variables
+        seen: set[tuple[str, str]] = set()
+        errors: list[dict[str, list[str]]] = []
+
+        # 하나라도 잘못되면 아무에게도 보내지 않는다 — 일부만 나가면 고친 뒤 다시 보낼 때 중복 발송된다.
+        for sent_to in attrs["sent_to_list"]:
+            error: dict[str, list[str]] = {}
+            sent_to["recipient"] = normalize_recipient(self.channel, sent_to["recipient"])
+            identity = (sent_to["recipient"].casefold(), sent_to.get("dedupe_key", ""))
+            if message := get_recipient_error(self.channel, sent_to["recipient"]):
+                error["recipient"] = [message]
+            elif identity in seen:
+                error["recipient"] = ["같은 수신자가 이미 목록에 있습니다."]
+            if not isinstance(context := sent_to.get("context", {}), dict):
+                error["context"] = ["JSON object여야 합니다."]
+            elif missing := sorted(template_variables - context.keys()):
+                error["context"] = [f"템플릿 변수가 없습니다: {', '.join(missing)}"]
+            seen.add(identity)
+            errors.append(error)
+
+        if any(errors):
+            raise serializers.ValidationError({"sent_to_list": errors})
+        return attrs
+
+    def create(self, validated_data: dict[str, Any]) -> NotificationHistoryBase:
         history = self.Meta.model.objects.create_for_recipients(
-            template=template,
+            template=self._get_template(validated_data),
             recipients=validated_data["sent_to_list"],
         )
         history.send()
@@ -144,6 +175,8 @@ class NHNCloudKakaoAlimTalkNotificationHistoryListAdminSerializer(_NotiHistoryLi
 
 
 class EmailNotificationHistoryAdminSerializer(_NotiHistoryAdminSerializerBase):
+    channel: ClassVar[NotificationChannel] = NotificationChannel.EMAIL
+
     template = serializers.PrimaryKeyRelatedField(
         queryset=EmailNotificationTemplate.objects.filter_active(),
         required=False,
@@ -159,6 +192,8 @@ class EmailNotificationHistoryAdminSerializer(_NotiHistoryAdminSerializerBase):
 
 
 class NHNCloudSMSNotificationHistoryAdminSerializer(_NotiHistoryAdminSerializerBase):
+    channel: ClassVar[NotificationChannel] = NotificationChannel.NHN_CLOUD_SMS
+
     template = serializers.PrimaryKeyRelatedField(
         queryset=NHNCloudSMSNotificationTemplate.objects.filter_active(),
         required=False,
@@ -174,6 +209,8 @@ class NHNCloudSMSNotificationHistoryAdminSerializer(_NotiHistoryAdminSerializerB
 
 
 class NHNCloudKakaoAlimTalkNotificationHistoryAdminSerializer(_NotiHistoryAdminSerializerBase):
+    channel: ClassVar[NotificationChannel] = NotificationChannel.NHN_CLOUD_KAKAO_ALIMTALK
+
     template = serializers.PrimaryKeyRelatedField(
         queryset=NHNCloudKakaoAlimTalkNotificationTemplate.objects.filter_active(),
         required=True,  # Kakao 알림톡은 템플릿 필수

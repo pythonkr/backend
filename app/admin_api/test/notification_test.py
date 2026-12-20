@@ -367,6 +367,51 @@ def test_create_history_templateless_email(api_client):
 
 
 @pytest.mark.django_db
+def test_create_history_reports_row_errors_and_sends_nothing(api_client, sms_template):
+    response = api_client.post(
+        reverse("v1:admin-notification-sms-history-list"),
+        data={
+            "template": str(sms_template.id),
+            "sent_to_list": [
+                {"recipient": "010-1234-5678", "context": {"name": "정상"}},
+                {"recipient": "+821012345678", "context": {"name": "중복"}},
+                {"recipient": "+886912345678", "context": {"name": "해외"}},
+                {"recipient": "01000000001", "context": {}},
+                {"recipient": "01000000002", "context": ["목록"]},
+            ],
+        },
+        format="json",
+    )
+
+    assert response.status_code == http.HTTPStatus.BAD_REQUEST
+    assert {(e["attr"], e["detail"]) for e in response.json()["errors"]} == {
+        ("sent_to_list.1.recipient", "같은 수신자가 이미 목록에 있습니다."),
+        ("sent_to_list.2.recipient", "해외 번호로는 문자를 보낼 수 없습니다."),
+        ("sent_to_list.3.context", "템플릿 변수가 없습니다: name"),
+        ("sent_to_list.4.context", "JSON object여야 합니다."),
+    }
+    assert not NHNCloudSMSNotificationHistory.objects.exists()
+
+
+@pytest.mark.django_db
+def test_create_history_allows_same_recipient_with_dedupe_key_and_normalizes_phone(api_client, sms_template):
+    response = api_client.post(
+        reverse("v1:admin-notification-sms-history-list"),
+        data={
+            "template": str(sms_template.id),
+            "sent_to_list": [
+                {"recipient": "+82 10-1234-5678", "context": {"name": "첫 건"}, "dedupe_key": "1"},
+                {"recipient": "010-1234-5678", "context": {"name": "둘째 건"}, "dedupe_key": "2"},
+            ],
+        },
+        format="json",
+    )
+
+    assert response.status_code == http.HTTPStatus.CREATED
+    assert [s["recipient"] for s in response.json()["sent_to_list"]] == ["01012345678", "01012345678"]
+
+
+@pytest.mark.django_db
 def test_create_history_kakao_requires_template(api_client):
     response = api_client.post(
         reverse("v1:admin-notification-kakao-history-list"),
