@@ -1,4 +1,5 @@
 import http
+import json
 from unittest.mock import patch
 
 import pytest
@@ -117,6 +118,30 @@ def test_create_history_templateless_rejects_invalid_template_data(api_client):
         format="json",
     )
     assert response.status_code == http.HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("body", ["{{ 이름 님 }}", "{{ }}", "{% foo %}", "{{ name|nofilter }}"])
+def test_invalid_template_syntax_is_rejected(api_client, body):
+    data = json.dumps({"title": "제목", "body": body})
+
+    template = api_client.post(
+        reverse("v1:admin-notification-email-template-list"),
+        data={"code": "broken", "title": "문법 오류", "sent_from": "from@example.com", "data": data},
+        format="json",
+    )
+    history = api_client.post(
+        reverse("v1:admin-notification-email-history-list"),
+        data={
+            "template_data": data,
+            "sent_from": "from@example.com",
+            "sent_to_list": [{"recipient": "to@example.com"}],
+        },
+        format="json",
+    )
+
+    assert (template.status_code, history.status_code) == (http.HTTPStatus.BAD_REQUEST, http.HTTPStatus.BAD_REQUEST)
+    assert [e["attr"] for e in (*template.json()["errors"], *history.json()["errors"])] == ["data", "template_data"]
 
 
 @pytest.mark.django_db

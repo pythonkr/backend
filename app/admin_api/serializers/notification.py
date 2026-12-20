@@ -4,6 +4,7 @@ from typing import Any, ClassVar
 from core.const.serializer import COMMON_ADMIN_FIELDS
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
+from django.template import TemplateSyntaxError
 from notification.channels import NotificationChannel
 from notification.models import (
     EmailNotificationHistory,
@@ -38,6 +39,11 @@ def _validate_template_data(value: str, template_class: type[NotificationTemplat
 
     if missing := sorted(k for k in template_class.required_data_keys if not str(parsed.get(k) or "").strip()):
         raise serializers.ValidationError(f"다음 key가 비어 있습니다: {missing}")
+
+    try:
+        _ = template_class(data=value).template_variables
+    except TemplateSyntaxError as e:
+        raise serializers.ValidationError(f"템플릿 문법이 올바르지 않습니다: {e}") from e
 
     return value
 
