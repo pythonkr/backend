@@ -40,7 +40,7 @@ class PresentationQuerySet(BaseAbstractModelQuerySet):
                     to_attr="_prefetched_active_call_for_presentation_schedules",
                 ),
             )
-            .select_related("image", "type__event__logo")
+            .select_related("image", "public_slideshow_file", "type__event__logo")
         )
 
 
@@ -146,6 +146,11 @@ class Presentation(BaseAbstractModel):
         with suppress(AttributeError):
             return self._prefetched_active_room_schedules
         return list(self.room_schedules.filter_active())
+
+    def active_call_for_presentation_schedules(self) -> list[CallForPresentationSchedule]:
+        with suppress(AttributeError):
+            return self._prefetched_active_call_for_presentation_schedules
+        return list(self.call_for_presentation_schedules.filter_active())
 
 
 class PresentationCategoryRelation(models.Model):
