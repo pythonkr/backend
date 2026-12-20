@@ -162,7 +162,8 @@ def resolve_recipients(
         def merge(targets: list[RecipientRow]) -> list[RecipientRow]:
             groups: dict[tuple[SkipCode | None, str], list[RecipientRow]] = {}
             for row in targets:
-                groups.setdefault((row.skip_code, get_recipient_identity(row.recipient) or row.key), []).append(row)
+                group_key = get_recipient_identity(row.recipient) if is_person(row) else row.key
+                groups.setdefault((row.skip_code, group_key), []).append(row)
             return [_merge_rows(group, template_variables, confirmed) for group in groups.values()]
 
         sendable, skipped = merge(sendable), merge(skipped)

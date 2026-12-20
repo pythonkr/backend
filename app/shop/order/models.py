@@ -479,22 +479,27 @@ class OrderProductRelation(ScanCodeMixin, IssuableMixin, BaseAbstractModel):
         return self.ticket_info_or_none or self.customer_info_or_none
 
     def build_notification_context(self, participant: TicketInfo | CustomerInfo | None) -> dict:
-        name = (getattr(participant, "name", "")) or ""
-        organization = (getattr(participant, "organization", "")) or ""
-        event = self.product.category.event
-        return {
+        context = {
             "scancode_url": urljoin(settings.BACKEND_DOMAIN, self.scancode_path),
             "product_name": self.product.name,
             "product_price": self.price,
             "product_donation_price": self.donation_price,
             "product_status": self.get_status_display(),
-            "participant_name": name,
-            "participant_phone": (getattr(participant, "phone", "")) or "",
-            "participant_email": (getattr(participant, "email", "")) or "",
+        }
+        # 빈 문자열로 채우면 preview 의 누락 검사를 통과해 이름이 빈 채로 발송된다.
+        if participant is None:
+            return context
+
+        organization = participant.organization or ""
+        event = self.product.category.event
+        return context | {
+            "participant_name": participant.name,
+            "participant_phone": participant.phone,
+            "participant_email": participant.email,
             "participant_organization": organization,
-            "contribution_message": (getattr(participant, "contribution_message", "")) or "",
+            "contribution_message": getattr(participant, "contribution_message", "") or "",
             **korean_alias_context(
-                name=name,
+                name=participant.name,
                 organization=organization,
                 year=event.event_start_at.year if event and event.event_start_at else None,
             ),

@@ -530,3 +530,21 @@ def test_opr_notification_rejects_unknown_keys(api_client, opr_email_template, t
     assert response.status_code == HTTP_400_BAD_REQUEST
     assert [e["attr"] for e in response.json()["errors"]] == [field]
     assert not EmailNotificationHistory.objects.exists()
+
+
+@pytest.mark.django_db
+def test_opr_notification_reports_missing_variables_when_participant_is_unknown(
+    api_client, opr_email_template, ticket_opr
+):
+    CustomerInfo.objects.filter(order=ticket_opr.order).hard_delete()
+
+    response = OrderProductNotificationsAdminApi(http_client=api_client).preview(
+        {
+            "channel": "email",
+            "template_id": str(opr_email_template.id),
+            "recipient_overrides": {str(ticket_opr.id): "new@example.com"},
+        }
+    )
+
+    [recipient] = response.json()["recipients"]
+    assert recipient["missing_variables"] == ["participant_email", "participant_name"]

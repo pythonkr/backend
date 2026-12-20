@@ -119,3 +119,9 @@ def test_unique_recipient_does_not_treat_missing_contacts_as_one_person():
     )
     assert [row.recipient for row in result.recipients] == ["a@example.com"]
     assert [(row.key, row.skip_code) for row in result.skipped] == [("1", "no_contact")]
+
+
+def test_unique_recipient_keeps_rows_with_same_invalid_contact_separate():
+    contacts = (("broken", {"name": "길동"}), ("broken", {"name": "철수"}))
+    result = _resolve(*contacts, unique_recipient=True)
+    assert [(row.key, row.merged_keys) for row in result.skipped] == [("0", ["0"]), ("1", ["1"])]
