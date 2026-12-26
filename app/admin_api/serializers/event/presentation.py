@@ -67,10 +67,7 @@ class PresentationAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, 
         )
 
     def get_is_scheduled(self, obj: Presentation) -> bool:
-        # 목록은 annotation 으로 한 번에 구하고, 생성·수정 응답만 직접 조회한다.
-        if (annotated := getattr(obj, "has_room_schedule", None)) is not None:
-            return annotated
-        return obj.room_schedules.filter_active().exists()
+        return bool(obj.active_room_schedules())
 
     def validate(self, attrs: dict) -> dict:
         type = attrs.get("type", getattr(self.instance, "type", None))

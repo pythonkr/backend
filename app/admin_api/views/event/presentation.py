@@ -90,11 +90,11 @@ class PresentationAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.Model
                 queryset=PresentationSpeaker.objects.filter_active().select_related("user").order_by("created_at"),
                 to_attr="_prefetched_active_speakers",
             ),
-        )
-        .annotate(
-            has_room_schedule=models.Exists(
-                RoomSchedule.objects.filter_active().filter(presentation=models.OuterRef("pk"))
-            )
+            models.Prefetch(
+                "room_schedules",
+                queryset=RoomSchedule.objects.filter_active(),
+                to_attr="_prefetched_active_room_schedules",
+            ),
         )
         .order_by("-type__event__event_end_at", "title", "pk")
     )
