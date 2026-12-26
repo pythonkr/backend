@@ -74,8 +74,8 @@ class DomainGroup(BaseAbstractModel):
 class Page(BaseAbstractModel):
     choices_meta_schema: typing.ClassVar[dict] = {
         "subtitle": {"label": "부제목", "type": "string", "filter": "search"},
-        "show_top_title_banner": {"label": "상단 타이틀 배너", "type": "boolean"},
-        "show_bottom_sponsor_banner": {"label": "하단 스폰서 배너", "type": "boolean"},
+        "show_top_title_banner": {"label": "상단 제목 배너", "type": "boolean"},
+        "show_bottom_sponsor_banner": {"label": "하단 후원사 배너", "type": "boolean"},
         "updated_at": {"label": "수정일", "type": "string"},
     }
 
@@ -83,10 +83,8 @@ class Page(BaseAbstractModel):
     title = models.CharField(max_length=256)
     subtitle = models.CharField(max_length=512)
 
-    show_top_title_banner = models.BooleanField(default=False, help_text="페이지 상단에 타이틀 배너를 표시할지 여부")
-    show_bottom_sponsor_banner = models.BooleanField(
-        default=False, help_text="페이지 하단에 스폰서 배너를 표시할지 여부"
-    )
+    show_top_title_banner = models.BooleanField(default=False)
+    show_bottom_sponsor_banner = models.BooleanField(default=False)
 
     def __str__(self):
         return str(self.title)
