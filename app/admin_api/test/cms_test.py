@@ -527,3 +527,25 @@ def test_page_section_endpoints_return_plain_array(api_client, page):
     assert response.status_code == http.HTTPStatus.OK, response.json()
     assert [row["body_ko"] for row in response.json()] == ["가", "나"]
     assert_matches_openapi(response, "/v1/admin-api/cms/page/{id}/section/bulk-update/")
+
+
+# ---- 응답 필드 ----------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_sitemap_admin_reads_and_writes_display_period(api_client, superuser, domain_group):
+    sitemap = Sitemap.objects.create(
+        name="m",
+        domain_group=domain_group,
+        route_code="m",
+        external_link="https://example.com",
+        created_by=superuser,
+        updated_by=superuser,
+    )
+    url = reverse("v1:admin-sitemap-detail", kwargs={"pk": sitemap.id})
+
+    ok = api_client.patch(url, {"display_start_at": "2026-01-01T00:00:00+09:00"}, format="json")
+    inverted = api_client.patch(url, {"display_end_at": "2025-01-01T00:00:00+09:00"}, format="json")
+
+    assert ok.status_code == http.HTTPStatus.OK and ok.json()["display_end_at"] is None
+    assert inverted.status_code == http.HTTPStatus.BAD_REQUEST

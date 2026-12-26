@@ -5,6 +5,7 @@ from core.const.regex import HOSTNAME_REGEX
 from core.const.serializer import COMMON_ADMIN_FIELDS
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
+from core.util.timespan import TimeSpan
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
@@ -71,6 +72,8 @@ class SitemapAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
             "name_ko",
             "name_en",
             "hide",
+            "display_start_at",
+            "display_end_at",
         )
 
     def validate_route_code(self, value: str) -> str:
@@ -97,6 +100,11 @@ class SitemapAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
         return value
 
     def validate(self, attrs: dict) -> dict:
+        start = attrs.get("display_start_at", getattr(self.instance, "display_start_at", None))
+        end = attrs.get("display_end_at", getattr(self.instance, "display_end_at", None))
+        if TimeSpan(start, end).is_inverted:
+            raise serializers.ValidationError({"display_start_at": "노출 시작은 노출 종료 이전이어야 합니다."})
+
         page = attrs.get("page", getattr(self.instance, "page", None))
         external_link = attrs.get("external_link", getattr(self.instance, "external_link", None))
 
