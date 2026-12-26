@@ -236,7 +236,7 @@ def test_preview_lists_rows_that_stay_on_source(api_client, source_user, target_
 
     assert body["skipped_objects"] == [
         {
-            "target_type_app": "presentation",
+            "target_type_app": "event",
             "target_type_resource": "presentationbookmark",
             "target_id": str(bookmark.id),
             "field_names": ["user"],

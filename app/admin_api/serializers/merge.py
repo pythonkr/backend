@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from core.const.serializer import COMMON_ADMIN_FIELDS
+from core.openapi.ui_hints import admin_route_for_model
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from core.serializer.pk_related_serializer_field import PrimaryKeyRelatedSerializerField
@@ -83,8 +84,8 @@ class UserMergePreviewAdminSerializer(UserMergeHistoryAdminSerializer):
     def get_skipped_objects(self, obj: UserMergeHistory) -> list[dict]:
         return [
             {
-                "target_type_app": row._meta.app_label,
-                "target_type_resource": row._meta.model_name,
+                "target_type_app": (route := admin_route_for_model(type(row)))["app"],
+                "target_type_resource": route["resource"],
                 "target_id": str(row.pk),
                 "field_names": field_names,
             }
