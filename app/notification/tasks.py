@@ -3,8 +3,7 @@ from traceback import format_exc
 
 from celery import shared_task
 from django.apps import apps
-from django.utils import timezone
-from notification.models.base import NotificationStatus, slack_logger
+from notification.models.base import NotificationStatus, slack_logger, status_fields
 
 
 # 연결/인증 단계 실패만 재시도한다 — 메시지 전송이 시작된 뒤의 예외는 중복 발송 위험이 있다.
@@ -22,24 +21,15 @@ from notification.models.base import NotificationStatus, slack_logger
 )
 def send_notification_to_recipient(model_label: str, sent_to_id: str, force: bool = False) -> None:
     sent_to_class = apps.get_model(model_label)
-    # 상태 확인과 SENDING 전환을 한 번에 해야 같은 건을 받은 두 워커가 모두 보내지 않는다.
-    # force 는 배포 전에 큐에 들어간 작업용이다 — 이제 재시도는 상태를 대기로 돌려 보낸다.
-    claimable = sent_to_class.objects.filter(pk=sent_to_id)
-    if not force and not claimable.filter(status__in=(NotificationStatus.CREATED, NotificationStatus.FAILED)).update(
-        status=NotificationStatus.SENDING, status_changed_at=timezone.now()
-    ):
-        return
     sent_to = sent_to_class.objects.select_related("history").get(pk=sent_to_id)
 
     try:
-        sent_to.send()
+        sent_to.send(force=force)
     except Exception:
         sent_to.refresh_from_db(fields=["status"])
         if sent_to.status != NotificationStatus.FAILED:
             sent_to_class.objects.filter(pk=sent_to_id).update(
-                status=NotificationStatus.FAILED,
-                status_changed_at=timezone.now(),
-                failure_reason=format_exc(),
+                **status_fields(NotificationStatus.FAILED, failure_reason=format_exc())
             )
             slack_logger.exception(
                 "Batch send unexpected error: history_id=%s recipient=%s",

@@ -33,6 +33,11 @@ class NotificationStatus(models.TextChoices):
     FAILED = "FAILED"
 
 
+def status_fields(status: NotificationStatus, **fields: object) -> dict[str, object]:
+    # queryset.update() 는 updated_at 을 바꾸지 않아 상태가 바뀐 시각을 함께 남긴다.
+    return {"status": status, "status_changed_at": timezone.now(), **fields}
+
+
 class Recipient(TypedDict):
     recipient: str
     context: NotRequired[dict[str, Any]]
@@ -251,9 +256,7 @@ class NotificationHistoryBase(BaseAbstractModel):
         if sent_to_id is not None:
             qs = qs.filter(pk=sent_to_id)
         if ids := list(qs.values_list("id", flat=True)):
-            type(self).sent_to_class.objects.filter(pk__in=ids).update(
-                status=NotificationStatus.CREATED, status_changed_at=timezone.now()
-            )
+            type(self).sent_to_class.objects.filter(pk__in=ids).update(**status_fields(NotificationStatus.CREATED))
             self._dispatch(ids)
 
 
@@ -270,7 +273,6 @@ class NotificationHistorySentToBase(BaseAbstractModel):
         default=NotificationStatus.CREATED,
         db_index=True,
     )
-    # queryset.update() 는 updated_at 을 바꾸지 않아 상태가 바뀐 시각을 따로 둔다.
     status_changed_at = models.DateTimeField(default=timezone.now, null=True, blank=True)
     failure_reason = models.TextField(null=True, blank=True)
 
@@ -377,20 +379,19 @@ class NotificationHistorySentToBase(BaseAbstractModel):
             sent_from=self.history.sent_from,
         )
 
-    def _set_status(self, status: NotificationStatus) -> None:
-        self.status, self.status_changed_at = status, timezone.now()
-
-    def send(self) -> None:
-        self._set_status(NotificationStatus.SENDING)
-        self.failure_reason = None
-        self.save(update_fields=["status", "status_changed_at", "failure_reason"])
+    def send(self, force: bool = False) -> None:
+        # 상태 확인과 SENDING 전환을 한 번에 해야 같은 건을 받은 두 워커가 모두 보내지 않는다.
+        # force 는 배포 전에 큐에 들어간 작업용이다 — 이제 재시도는 상태를 대기로 돌려 보낸다.
+        claim = type(self).objects.filter(pk=self.pk)
+        if not force:
+            claim = claim.filter(status__in=(NotificationStatus.CREATED, NotificationStatus.FAILED))
+        if not claim.update(**status_fields(NotificationStatus.SENDING, failure_reason=None)):
+            return
 
         try:
             self.history.client.send_message(data=self.build_send_parameters())
         except Exception:
-            self._set_status(NotificationStatus.FAILED)
-            self.failure_reason = format_exc()
-            self.save(update_fields=["status", "status_changed_at", "failure_reason"])
+            self._save_status(NotificationStatus.FAILED, failure_reason=format_exc())
             slack_logger.exception(
                 "Notification send failed: history_id=%s template_code=%s recipient=%s",
                 self.history.id,
@@ -399,5 +400,10 @@ class NotificationHistorySentToBase(BaseAbstractModel):
             )
             raise
 
-        self._set_status(NotificationStatus.SENT)
-        self.save(update_fields=["status", "status_changed_at"])
+        self._save_status(NotificationStatus.SENT)
+
+    def _save_status(self, status: NotificationStatus, **fields: object) -> None:
+        values = status_fields(status, **fields)
+        for name, value in values.items():
+            setattr(self, name, value)
+        self.save(update_fields=list(values))

@@ -19,11 +19,12 @@ class NotificationHistoryAdminFilterSet(filters.FilterSet):
     @staticmethod
     def _has_sent_to(queryset: QuerySet, **lookups: object) -> Exists:
         # join 으로 거르면 목록의 수신자 수 집계가 맞은 행 수만큼 불어난다.
-        return Exists(queryset.model.sent_to_class.objects.filter(history=OuterRef("pk"), **lookups))
+        sent_to = queryset.model.sent_to_class.objects.filter_active()
+        return Exists(sent_to.filter(history=OuterRef("pk"), **lookups))
 
     def filter_recipient(self, queryset: QuerySet, name: str, value: str) -> QuerySet:
         return queryset.filter(self._has_sent_to(queryset, recipient__icontains=value))
 
     def filter_has_failed(self, queryset: QuerySet, name: str, value: bool) -> QuerySet:
-        failed = self._has_sent_to(queryset, status=NotificationStatus.FAILED, deleted_at__isnull=True)
+        failed = self._has_sent_to(queryset, status=NotificationStatus.FAILED)
         return queryset.filter(failed if value else ~failed)
