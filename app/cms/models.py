@@ -119,7 +119,8 @@ class Page(BaseAbstractModel):
         sitemaps = getattr(self, "_prefetched_active_sitemaps", None)
         if sitemaps is None:
             sitemaps = self.sitemap_set.filter_active().select_related(SITEMAP_ROUTE_SELECT_RELATED, "domain_group")
-        return ", ".join(sorted(f"{next(iter(s.domain_group.domains), '')}/{s.route}" for s in sitemaps))
+        # 첫 화면 메뉴(route_code="") 아래 메뉴는 route 가 "/" 로 시작한다.
+        return ", ".join(sorted(f"{next(iter(s.domain_group.domains), '')}/{s.route.lstrip('/')}" for s in sitemaps))
 
     def _choice_meta_fields(self) -> dict:
         return {

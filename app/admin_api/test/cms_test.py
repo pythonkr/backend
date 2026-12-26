@@ -630,3 +630,14 @@ def test_domain_group_lone_root_with_child_in_another_group_cannot_be_deleted(ap
     assert response.status_code == http.HTTPStatus.BAD_REQUEST
     root.refresh_from_db()
     assert root.deleted_at is None
+
+
+@pytest.mark.django_db
+def test_page_linked_route_under_home_menu_has_single_slash(api_client, superuser, domain_group):
+    page = Page.objects.create(title="about", subtitle="s", created_by=superuser, updated_by=superuser)
+    home = Sitemap.objects.create(name="home", domain_group=domain_group, route_code="", external_link="https://e.com")
+    Sitemap.objects.create(name="about", domain_group=domain_group, parent_sitemap=home, route_code="about", page=page)
+
+    rows = api_client.get(reverse("v1:admin-page-response-selectables")).json()["results"]
+
+    assert {r["title"]: r["meta"]["linked_routes"] for r in rows}["about"] == f"{domain_group.domains[0]}/about"
