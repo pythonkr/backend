@@ -40,7 +40,8 @@ class UserAdminViewSet(
     serializer_class = UserAdminSerializer
     permission_classes = [IsSuperUser]
     filterset_class = UserAdminFilterSet
-    queryset = UserExt.objects.filter(is_active=True).prefetch_related("emailaddress_set", "socialaccount_set")
+    # 비활성·병합된 계정도 찾아 다시 켤 수 있어야 한다. 선택 목록은 SelectablesMixin 이 활성 계정만 준다.
+    queryset = UserExt.objects.prefetch_related("emailaddress_set", "socialaccount_set").order_by("-date_joined", "pk")
 
     def get_serializer_context(self) -> dict:
         context = super().get_serializer_context()
