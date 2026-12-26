@@ -6,7 +6,9 @@ from core.const.system import SYSTEM_USERNAME
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from django.template import TemplateSyntaxError
+from drf_spectacular.utils import extend_schema_field
 from notification.channels import NotificationChannel
+from notification.failures import FailureCategory, classify_failure
 from notification.models import (
     EmailNotificationHistory,
     EmailNotificationHistorySentTo,
@@ -20,6 +22,7 @@ from notification.models import (
 )
 from notification.models.base import (
     NotificationHistoryBase,
+    NotificationHistorySentToBase,
     NotificationStatus,
     NotificationTemplateBase,
     UnhandledVariableHandling,
@@ -53,9 +56,22 @@ def _validate_template_data(value: str, template_class: type[NotificationTemplat
 
 
 class _NotiHistorySentToAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
+    failure_category = serializers.SerializerMethodField()
+
     class Meta:
-        fields = COMMON_ADMIN_FIELDS + ("recipient", "dedupe_key", "context", "status", "failure_reason")
+        fields = COMMON_ADMIN_FIELDS + (
+            "recipient",
+            "dedupe_key",
+            "context",
+            "status",
+            "failure_reason",
+            "failure_category",
+        )
         read_only_fields = (*COMMON_ADMIN_FIELDS, "status", "failure_reason")
+
+    @extend_schema_field(serializers.ChoiceField(choices=FailureCategory.choices, allow_null=True))
+    def get_failure_category(self, obj: NotificationHistorySentToBase) -> str | None:
+        return classify_failure(obj.failure_reason) if obj.status == NotificationStatus.FAILED else None
 
 
 class EmailNotificationHistorySentToAdminSerializer(_NotiHistorySentToAdminSerializerBase):
