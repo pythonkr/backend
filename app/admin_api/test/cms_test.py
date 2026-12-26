@@ -581,4 +581,4 @@ def test_domain_group_shows_why_it_cannot_be_deleted(api_client, superuser, doma
 def test_last_domain_group_shows_why_it_cannot_be_deleted(api_client, domain_group):
     [row] = api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]
 
-    assert row["delete_blocked_reason"] == "마지막 DomainGroup은 삭제할 수 없습니다."
+    assert row["delete_blocked_reason"] == "마지막 도메인 그룹은 삭제할 수 없습니다."

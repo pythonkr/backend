@@ -58,7 +58,7 @@ class DomainGroup(BaseAbstractModel):
         if active_group_count is None:
             active_group_count = DomainGroup.objects.filter_active().count()
         if active_group_count <= 1:
-            return "마지막 DomainGroup은 삭제할 수 없습니다."
+            return "마지막 도메인 그룹은 삭제할 수 없습니다."
 
         if (count := getattr(self, "active_sitemap_count", None)) is None:
             active = list(self.sitemaps.filter_active())
@@ -67,7 +67,7 @@ class DomainGroup(BaseAbstractModel):
             roots = self.root_sitemap_count
         # 하위 없는 최상위 메뉴 하나만 있으면 그룹과 함께 지운다.
         if count and not (count == 1 and roots == 1):
-            return "DomainGroup 하위에 Sitemap이 있어 삭제할 수 없습니다. 먼저 Sitemap을 정리해주세요."
+            return "도메인 그룹에 메뉴가 있어 삭제할 수 없습니다. 먼저 메뉴를 정리해주세요."
         return None
 
 
@@ -175,7 +175,7 @@ class Sitemap(BaseAbstractModel):
         DomainGroup,
         on_delete=models.PROTECT,
         related_name="sitemaps",
-        help_text="이 Sitemap이 노출될 frontend 도메인 그룹",
+        help_text="이 메뉴가 보일 홈페이지(도메인 그룹)",
     )
 
     route_code = models.CharField(max_length=256, blank=True)
@@ -183,13 +183,13 @@ class Sitemap(BaseAbstractModel):
     order = models.IntegerField(default=0, validators=[MinValueValidator(0)])
 
     page = models.ForeignKey(
-        Page, on_delete=models.PROTECT, null=True, blank=True, help_text="Sitemap 클릭 시 보여질 Page"
+        Page, on_delete=models.PROTECT, null=True, blank=True, help_text="메뉴를 눌렀을 때 보여 줄 페이지"
     )
     external_link = models.URLField(
-        null=True, blank=True, help_text="외부 링크인 경우 Page를 지정하는 대신 URL을 입력하세요."
+        null=True, blank=True, help_text="다른 사이트로 연결하려면 페이지 대신 주소를 입력하세요."
     )
 
-    hide = models.BooleanField(default=False, help_text="이 Sitemap을 숨길지 여부")
+    hide = models.BooleanField(default=False, help_text="메뉴에서 숨길지 여부")
 
     display_start_at = models.DateTimeField(null=True, blank=True)
     display_end_at = models.DateTimeField(null=True, blank=True)

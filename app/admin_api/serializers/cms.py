@@ -86,7 +86,7 @@ class SitemapAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
 
     def validate_route_code(self, value: str) -> str:
         if not re.match(r"^[a-zA-Z0-9_-]*$", value):
-            raise serializers.ValidationError("route_code는 알파벳, 숫자, 언더바(_)로만 구성되어야 합니다.")
+            raise serializers.ValidationError("주소(route_code)는 영문·숫자·밑줄(_)·하이픈(-)만 쓸 수 있습니다.")
 
         return value
 
@@ -102,7 +102,7 @@ class SitemapAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
         parent_sitemap = value
         while parent_sitemap:
             if parent_sitemap == self.instance:
-                raise serializers.ValidationError("Parent Sitemap이 본인 또는 자식 Sitemap을 가리킬 수 없습니다.")
+                raise serializers.ValidationError("자기 자신이나 하위 메뉴를 상위 메뉴로 고를 수 없습니다.")
             parent_sitemap = parent_sitemap.parent_sitemap
 
         return value
@@ -117,9 +117,9 @@ class SitemapAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
         external_link = attrs.get("external_link", getattr(self.instance, "external_link", None))
 
         if not (page or external_link):
-            raise serializers.ValidationError("Page 또는 External Link 중 하나는 반드시 선택 또는 입력해야 합니다.")
+            raise serializers.ValidationError("페이지나 외부 링크 중 하나를 골라 주세요.")
         if page and external_link:
-            raise serializers.ValidationError("Page, External Link 중 하나만 선택 또는 입력할 수 있습니다.")
+            raise serializers.ValidationError("페이지와 외부 링크는 하나만 지정할 수 있습니다.")
 
         merged = {**attrs}
         if self.instance is not None:
@@ -134,7 +134,7 @@ class SitemapAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
         if self.instance is not None:
             duplicates = duplicates.exclude(pk=self.instance.pk)
         if duplicates.exists():
-            msg = "동일한 도메인 그룹과 상위 항목 내에 같은 route_code가 이미 존재합니다."
+            msg = "같은 도메인 그룹의 같은 상위 메뉴 아래에 같은 주소(route_code)가 이미 있습니다."
             raise serializers.ValidationError({"route_code": msg})
 
         return attrs
