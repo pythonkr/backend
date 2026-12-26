@@ -6,6 +6,8 @@ class ConstanceConfigAdminSerializer(serializers.Serializer):
     value = serializers.JSONField()
     default = serializers.JSONField(read_only=True)
     help_text = serializers.CharField(read_only=True)
+    last_changed_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    last_changed_by = serializers.CharField(read_only=True, allow_null=True)
 
     def validate_value(self, value: object) -> object:
         default = self.instance["default"]

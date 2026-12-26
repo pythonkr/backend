@@ -1,4 +1,5 @@
 import pytest
+from admin_api.models import RuntimeSettingChange
 from constance import config
 from django.conf import settings
 from django.urls import reverse
@@ -18,6 +19,8 @@ def test_list_returns_every_constance_key(api_client):
         "value": True,
         "default": True,
         "help_text": settings.CONSTANCE_CONFIG["PAYMENT_WEBHOOK_ENABLED"][1],
+        "last_changed_at": None,
+        "last_changed_by": None,
     } in response.json()
 
 
@@ -50,3 +53,26 @@ def test_non_superuser_is_forbidden(customer_user):
     assert client.get(LIST_URL).status_code == 403
     assert client.patch(DETAIL_URL, data={"value": False}, format="json").status_code == 403
     assert config.PAYMENT_WEBHOOK_ENABLED is True
+
+
+@pytest.mark.django_db
+def test_change_is_recorded_and_list_shows_last_change(api_client, superuser):
+    def webhook_item() -> dict:
+        return next(item for item in api_client.get(LIST_URL).json() if item["key"] == "PAYMENT_WEBHOOK_ENABLED")
+
+    assert (webhook_item()["last_changed_at"], webhook_item()["last_changed_by"]) == (None, None)
+
+    api_client.patch(DETAIL_URL, data={"value": False}, format="json")
+    api_client.patch(DETAIL_URL, data={"value": True}, format="json")
+
+    [latest, first] = RuntimeSettingChange.objects.filter(key="PAYMENT_WEBHOOK_ENABLED").order_by("-created_at")
+    assert (first.before, first.after, latest.before, latest.after) == (True, False, False, True)
+    assert webhook_item()["last_changed_by"] == str(superuser)
+    assert webhook_item()["last_changed_at"] is not None
+
+
+@pytest.mark.django_db
+def test_rejected_change_is_not_recorded(api_client):
+    api_client.patch(DETAIL_URL, data={"value": "false"}, format="json")
+
+    assert not RuntimeSettingChange.objects.exists()

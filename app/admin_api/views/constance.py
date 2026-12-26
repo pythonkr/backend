@@ -1,5 +1,6 @@
 import logging
 
+from admin_api.models import RuntimeSettingChange
 from admin_api.serializers.constance import ConstanceConfigAdminSerializer
 from constance import config
 from constance.models import Constance
@@ -13,9 +14,16 @@ from rest_framework import exceptions, request, response, viewsets
 slack_logger = logging.getLogger("slack_logger")
 
 
-def _item(key: str, value: object) -> dict[str, object]:
+def _item(key: str, value: object, last_change: RuntimeSettingChange | None = None) -> dict[str, object]:
     default, help_text, *_ = settings.CONSTANCE_CONFIG[key]
-    return {"key": key, "value": value, "default": default, "help_text": help_text}
+    return {
+        "key": key,
+        "value": value,
+        "default": default,
+        "help_text": help_text,
+        "last_changed_at": last_change.created_at if last_change else None,
+        "last_changed_by": str(last_change.created_by) if last_change and last_change.created_by else None,
+    }
 
 
 @extend_schema_view(
@@ -30,7 +38,13 @@ class ConstanceConfigAdminViewSet(viewsets.GenericViewSet):
     lookup_value_regex = "[A-Z0-9_]+"
 
     def list(self, request: request.Request) -> response.Response:
-        items = [_item(key, value) for key, value in get_values().items()]
+        latest = {
+            change.key: change
+            for change in RuntimeSettingChange.objects.select_related("created_by")
+            .order_by("key", "-created_at")
+            .distinct("key")
+        }
+        items = [_item(key, value, latest.get(key)) for key, value in get_values().items()]
         return response.Response(self.get_serializer(items, many=True).data)
 
     def partial_update(self, request: request.Request, key: str) -> response.Response:
@@ -41,5 +55,6 @@ class ConstanceConfigAdminViewSet(viewsets.GenericViewSet):
 
         before, after = serializer.instance["value"], serializer.validated_data["value"]
         setattr(config, key, after)
+        change = RuntimeSettingChange.objects.create(key=key, before=before, after=after)
         slack_logger.warning(f"constance 변경: {key} {before!r} → {after!r} (by {request.user})")
-        return response.Response(self.get_serializer({**serializer.instance, "value": after}).data)
+        return response.Response(self.get_serializer(_item(key, after, change)).data)
