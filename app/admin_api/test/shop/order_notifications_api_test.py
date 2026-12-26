@@ -321,3 +321,20 @@ def test_notification_preview_accepts_every_order_filter(api_client, order_email
     )
 
     assert response.status_code == HTTP_200_OK
+
+
+@pytest.mark.django_db
+def test_notification_send_summarises_missing_variables_first(api_client, superuser, order_factory):
+    order_factory(status="completed")
+    template = EmailNotificationTemplate.objects.create(
+        code="coupon2", title="쿠폰", sent_from="from@example.com", data='{"title":"t","body":"{{ coupon_code }}"}'
+    )
+
+    response = OrderNotificationsAdminApi(http_client=api_client).send(
+        {"channel": "email", "template_id": str(template.id)}
+    )
+
+    [summary, row] = response.json()["errors"]
+    assert (summary["code"], summary["attr"]) == ("missing_context_variables", "missing_context_variables")
+    assert summary["detail"] == "비어 있는 템플릿 변수가 있는 대상이 1건 있습니다: coupon_code"
+    assert row["detail"] == "customer@example.com: coupon_code"

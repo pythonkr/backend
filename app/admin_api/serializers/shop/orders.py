@@ -13,6 +13,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from notification.channels import NotificationChannel
 from notification.recipients import RecipientRow, ResolvedRecipients, SkipCode, get_own_contact, resolve_recipients
 from rest_framework import serializers
+from rest_framework.exceptions import ErrorDetail
 from shop.order.models import (
     CustomerInfo,
     Order,
@@ -180,6 +181,25 @@ def _option_response_context(order_product_rel: OrderProductRelation) -> dict[st
     }
 
 
+_ROW_ERROR_SUMMARY = {
+    "missing_variables": "비어 있는 템플릿 변수가 있는 대상이 {count}건 있습니다: {names}",
+    "conflicting_variables": "합친 건들 사이에 값이 다른 템플릿 변수가 있는 대상이 {count}건 있습니다: {names}",
+}
+
+
+def _row_errors(rows: list[dict], field: str) -> list[ErrorDetail]:
+    """첫 항목은 요약, 이후는 대상별 "수신처: 변수". code 는 attr 과 같은 이름으로 둔다."""
+    code = {"missing_variables": "missing_context_variables", "conflicting_variables": "conflicting_context_variables"}[
+        field
+    ]
+    names = sorted({name for row in rows for name in row[field]})
+    summary = _ROW_ERROR_SUMMARY[field].format(count=len(rows), names=", ".join(names))
+    return [
+        ErrorDetail(summary, code=code),
+        *(ErrorDetail(f"{row['recipient']}: {', '.join(row[field])}", code=code) for row in rows),
+    ]
+
+
 class OrderSendNotificationPreviewResponseSerializer(JsonSchemaSerializer, serializers.Serializer):
     class BaseRowSerializer(JsonSchemaSerializer, serializers.Serializer):
         key = serializers.CharField(help_text="excluded_keys / recipient_overrides 에 쓰는 식별자")
@@ -280,7 +300,14 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
         # 조용히 무시하면 제외·주소 변경이 빠진 채로 발송된다.
         for name in ("excluded_keys", "recipient_overrides"):
             if unknown := sorted(set(data[name]) - {row.key for row in rows}):
-                raise serializers.ValidationError({name: f"발송 대상에 없는 key입니다: {', '.join(unknown)}"})
+                raise serializers.ValidationError(
+                    {
+                        name: [
+                            ErrorDetail(f"발송 대상에 없는 key가 {len(unknown)}개 있습니다.", code="unknown_keys"),
+                            *(ErrorDetail(key, code="unknown_key") for key in unknown),
+                        ]
+                    }
+                )
         return resolve_recipients(
             rows,
             channel=data["channel"],
@@ -332,13 +359,15 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
         if missing := [
             {"recipient": r.recipient, "missing_variables": r.missing_variables} for r in rows if r.missing_variables
         ]:
-            raise serializers.ValidationError({"missing_context_variables": missing})
+            raise serializers.ValidationError({"missing_context_variables": _row_errors(missing, "missing_variables")})
         if conflicting := [
             {"recipient": r.recipient, "conflicting_variables": r.conflicting_variables}
             for r in rows
             if r.conflicting_variables
         ]:
-            raise serializers.ValidationError({"conflicting_context_variables": conflicting})
+            raise serializers.ValidationError(
+                {"conflicting_context_variables": _row_errors(conflicting, "conflicting_variables")}
+            )
 
         # create_for_recipients (DB write) + history.send() (Celery dispatch on commit).
         history = channel.history_class.objects.create_for_recipients(
