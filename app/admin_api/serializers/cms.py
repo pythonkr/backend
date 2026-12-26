@@ -9,11 +9,22 @@ from core.util.timespan import TimeSpan
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
+_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://")
+
+
+def _to_host(value: str) -> str:
+    # 브라우저 주소창에서 복사한 값도 받는다. 포트는 떼지 않아 형식 검사에서 거절된다.
+    return re.split(r"[/?#]", _SCHEME_RE.sub("", value.strip().lower()), maxsplit=1)[0]
+
 
 class DomainGroupAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
     # DRF가 ArrayField를 자동 매핑하면 inner CharField의 validator를 raw input(정규화 전)에 적용해 정상 입력도 거부됨.
     # 이를 막기 위해 inner validator 없는 ListField로 재정의하고, 정규화 + format 검증 + 그룹 간 중복 검증을 validate_domains에서 명시적으로 수행.
-    domains = serializers.ListField(child=serializers.CharField(), allow_empty=False)
+    domains = serializers.ListField(
+        child=serializers.CharField(),
+        allow_empty=False,
+        help_text="https:// 없이 호스트만 입력합니다 (예: 2026.pycon.kr). 주소를 붙여 넣으면 스킴과 경로는 떼고 저장합니다.",
+    )
     delete_blocked_reason = serializers.SerializerMethodField(
         help_text="삭제할 수 없으면 그 이유, 삭제할 수 있으면 null"
     )
@@ -28,7 +39,7 @@ class DomainGroupAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, s
         return obj.get_delete_blocked_reason(self.context["active_domain_group_count"])
 
     def validate_domains(self, value: list[str]) -> list[str]:
-        if not (normalized := list({c for v in value if (c := v.strip().lower())})):
+        if not (normalized := list({c for v in value if (c := _to_host(v))})):
             raise serializers.ValidationError("도메인 목록이 비어있을 수 없습니다.")
 
         if invalid := [d for d in normalized if not HOSTNAME_REGEX.match(d)]:

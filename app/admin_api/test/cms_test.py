@@ -56,10 +56,7 @@ def test_domain_group_create(api_client):
 @pytest.mark.parametrize(
     "domains",
     [
-        ["https://pycon.kr"],  # 스킴
         ["pycon.kr:8080"],  # 포트
-        ["pycon.kr/path"],  # 경로
-        ["pycon.kr?q=1"],  # 쿼리
         ["pycon..kr"],  # 연속 점
         [],  # 빈 배열
     ],
@@ -81,6 +78,9 @@ def test_domain_group_create_rejects_invalid_domains(api_client, domains):
         ([" pycon.kr "], ["pycon.kr"]),
         (["pycon.kr", "PYCON.KR"], ["pycon.kr"]),
         (["pycon.kr", "pycon.kr"], ["pycon.kr"]),
+        (["https://2026.pycon.kr/about?x=1"], ["2026.pycon.kr"]),
+        (["http://pycon.kr/"], ["pycon.kr"]),
+        (["pycon.kr#top"], ["pycon.kr"]),
     ],
 )
 def test_domain_group_create_normalizes_domains(api_client, input_domains, expected):
