@@ -38,3 +38,16 @@ class SponsorAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
             "tags",
             "fixed_at",
         )
+
+    def validate(self, attrs: dict) -> dict:
+        event = attrs.get("event") or self.instance.event
+        errors = {}
+        for field, label in (("tiers", "후원 등급"), ("tags", "태그")):
+            chosen = (
+                attrs[field] if field in attrs else list(getattr(self.instance, field).all()) if self.instance else []
+            )
+            if any(item.event_id != event.id for item in chosen):
+                errors[field] = f"후원사와 같은 행사의 {label}만 고를 수 있습니다."
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
