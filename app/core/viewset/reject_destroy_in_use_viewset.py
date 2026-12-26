@@ -1,4 +1,4 @@
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from django.db.models import Model
 from rest_framework import exceptions, viewsets
@@ -10,14 +10,16 @@ class RejectDestroyInUseMixin(viewsets.GenericViewSet):
     soft delete 라 지워도 참조는 남고, 남은 참조가 지워진 행을 가리켜 다른 화면의 저장을 막는다.
     """
 
-    # 역참조 accessor → 화면에 보일 이름
-    in_use_relations: ClassVar[dict[str, str]]
+    # 역참조 accessor → 화면에 보일 이름, 또는 (이름, 그중 '쓰는 중'으로 셀 조건)
+    in_use_relations: ClassVar[dict[str, str | tuple[str, dict[str, Any]]]]
 
     def perform_destroy(self, instance: Model) -> None:
         usages = []
-        for accessor, label in self.in_use_relations.items():
+        for accessor, spec in self.in_use_relations.items():
+            label, lookups = (spec, {}) if isinstance(spec, str) else spec
             related = getattr(instance, accessor)
-            if count := (related.filter_active() if hasattr(related, "filter_active") else related.all()).count():
+            related = related.filter_active() if hasattr(related, "filter_active") else related.all()
+            if count := related.filter(**lookups).count():
                 usages.append(f"{label} {count}건")
         if usages:
             raise exceptions.ValidationError(
