@@ -165,7 +165,7 @@ class OrderProductImportSerializer(serializers.ModelSerializer):
             order=order_product.order,
             imp_id=None,
             status=PaymentHistoryStatus.completed,
-            price=total_price,
+            price=total_price + validated_data["donation_price"],
         )
 
         return order_product
