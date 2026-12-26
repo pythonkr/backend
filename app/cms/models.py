@@ -79,7 +79,12 @@ class Page(BaseAbstractModel):
         "updated_at": {"label": "수정일", "type": "string"},
     }
 
-    css = models.TextField(null=True, blank=True, default=None)
+    css = models.TextField(
+        null=True,
+        blank=True,
+        default=None,
+        help_text='일반 CSS가 아니라 JSON 객체입니다. 속성 이름은 camelCase로 씁니다. 예: {"backgroundColor": "#fff"}',
+    )
     title = models.CharField(max_length=256)
     subtitle = models.CharField(max_length=512)
 
@@ -247,7 +252,12 @@ class Section(BaseAbstractModel):
     page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="sections")
     order = models.IntegerField(default=0)
 
-    css = models.TextField(null=True, blank=True, default=None)
+    css = models.TextField(
+        null=True,
+        blank=True,
+        default=None,
+        help_text='일반 CSS가 아니라 JSON 객체입니다. 속성 이름은 camelCase로 씁니다. 예: {"backgroundColor": "#fff"}',
+    )
     body = MarkdownField(help_text="Content of the page, Written in markdown format")
 
     class Meta:
