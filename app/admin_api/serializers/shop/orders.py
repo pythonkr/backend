@@ -190,7 +190,7 @@ _ROW_ERROR_SUMMARY = {
 
 
 def _raise_row_errors(attr: str, rows: list[dict], field: str) -> typing.NoReturn:
-    """대상별 오류(attr.N.recipient …)는 그대로 두고, 무엇이 문제인지 맨 앞에 요약을 붙인다."""
+    """대상별 오류 위치는 그대로 두고 요약만 맨 앞에 붙인다."""
     names = ", ".join(sorted({name for row in rows for name in row[field]}))
     summary = ErrorDetail(_ROW_ERROR_SUMMARY[field].format(count=len(rows), names=names), code=attr)
     raise serializers.ValidationError({api_settings.NON_FIELD_ERRORS_KEY: [summary], attr: rows})
@@ -340,7 +340,7 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
         )
 
     def build_rendered_html(self) -> str:
-        """발송 대상 중 첫 건의 context 로 렌더한 HTML — 특정 건을 보려면 `?id=` 로 좁힌다."""
+        """첫 대상의 context 로 렌더한다. 특정 건은 `?id=` 로 좁힌다."""
         if not (rows := self._resolved.recipients):
             raise serializers.ValidationError(self.empty_recipients_message)
         return self.validated_data["template"].build_preview_sent_to(rows[0].context).render_as_html()

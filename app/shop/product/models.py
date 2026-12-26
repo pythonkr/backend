@@ -127,7 +127,6 @@ class Tag(BaseAbstractModel):
 
 
 def within_period_q(dt: datetime.datetime, prefix: str) -> Q:
-    """`{prefix}_starts_at` ~ `{prefix}_ends_at` 안에 dt 가 있는지. 빈 값은 제한 없음."""
     return (Q(**{f"{prefix}_starts_at__isnull": True}) | Q(**{f"{prefix}_starts_at__lte": dt})) & (
         Q(**{f"{prefix}_ends_at__isnull": True}) | Q(**{f"{prefix}_ends_at__gte": dt})
     )

@@ -1,5 +1,3 @@
-"""공개 파일을 어디서 쓰는지 찾는다. 쓰는 파일을 저장소에서 지우면 그 화면의 이미지가 깨진다."""
-
 import dataclasses
 from collections import defaultdict
 
@@ -22,12 +20,11 @@ USAGE_LABELS = {
 @dataclasses.dataclass
 class PublicFileUsages:
     in_use: list[str]
-    # 삭제된 데이터만 가리키는 파일. 행이 PROTECT 로 남아 있어 파일 기록은 지우지 못한다.
     referenced_by_deleted: bool
 
 
 def _fields_by_model() -> dict[type[models.Model], list[str]]:
-    # related_name="+" 인 FK(행사 로고 등)도 찾도록 숨은 관계까지 본다. 변경 이력 테이블은 제외.
+    # related_name="+" 인 FK(행사 로고 등)까지 보려고 숨은 관계를 포함한다.
     fields = defaultdict(list)
     for rel in PublicFile._meta.get_fields(include_hidden=True):
         if rel.auto_created and not rel.concrete and not rel.related_model._meta.object_name.startswith("Historical"):
@@ -48,7 +45,7 @@ def find_public_file_usages(file: PublicFile) -> PublicFileUsages:
         if count := referrers.count():
             in_use.append(f"{USAGE_LABELS.get(model._meta.label, model._meta.verbose_name)} {count}건")
 
-    # FK 없이 id·주소로만 가리키는 곳: 승인 전 수정 요청, 페이지 본문에 붙여 넣은 주소.
+    # FK 없이 id·주소로만 가리키는 곳.
     pending = (
         ModificationAudit.objects.filter_active()
         .filter(status=ModificationAudit.Status.REQUESTED)

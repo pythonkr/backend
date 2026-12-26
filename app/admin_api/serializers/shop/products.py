@@ -137,8 +137,7 @@ class OptionGroupAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, N
             list_serializer_class = InstanceListSerializer
 
         def validate_stock(self, stock: int) -> int:
-            # 0 은 무제한, 음수는 환불이 생겨도 다시 팔리지 않는 품절 처리라 둘 다 허용 (상품 재고와 같은 규칙).
-            # 판매분보다 작은 양수만 거절 — 남은 재고가 음수가 되는 실수 입력이다.
+            # 0(무제한)과 음수(환불돼도 다시 팔지 않는 품절)는 허용하고, 판매분보다 작은 양수만 거절한다.
             if self.instance is None or stock <= 0:
                 return stock
             sold_count: int = self.instance.sold_count

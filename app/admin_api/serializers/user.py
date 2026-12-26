@@ -160,7 +160,7 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
     def to_representation(self, instance: UserExt) -> dict:
         data = super().to_representation(instance)
         if key := data["dooray_api_key"]:
-            # 본인에게도 원문은 주지 않는다 — 응답·클라이언트 캐시에 남는다. 끝 4자리로 어떤 키인지만 알린다.
+            # 원문은 응답·클라이언트 캐시에 남으므로 본인에게도 끝 4자리만 보인다.
             data["dooray_api_key"] = _DOORAY_KEY_MASK + (
                 key[-4:] if self.context.get("show_dooray_api_key_suffix") else ""
             )

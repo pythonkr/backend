@@ -13,7 +13,7 @@ SERIALIZER_PATH = "admin_api.serializers.external_api.google_oauth2"
 
 @pytest.fixture(autouse=True)
 def no_gmail_profile_lookup():
-    # 액세스 토큰 확인이 이메일을 못 받으면 Gmail 프로필을 부르므로 네트워크를 막는다.
+    # 이메일을 못 받으면 Gmail 프로필을 부르므로 막는다.
     with patch("admin_api.views.external_api.google_oauth2.fetch_token_email", return_value=None) as mock:
         yield mock
 

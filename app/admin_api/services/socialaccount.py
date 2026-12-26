@@ -16,10 +16,7 @@ def _email_state(user: UserExt) -> tuple[tuple[int, str] | None, set[str]]:
 
 @contextmanager
 def keep_user_email_in_sync(user: UserExt) -> Iterator[None]:
-    """allauth 의 set_as_primary()·remove() 처럼 대표 이메일이 바뀌면 User.email 을 따라 바꾼다.
-
-    대표가 그대로면 User.email 을 건드리지 않는다 — 같은 요청에서 운영자가 직접 고친 값을 덮어쓰지 않기 위해서다.
-    """
+    """대표 이메일이 바뀔 때만 User.email 을 맞춘다 — 같은 요청에서 운영자가 직접 고친 값을 덮어쓰지 않도록."""
     primary_before, emails_before = _email_state(user)
     yield
     primary_after, emails_after = _email_state(user)

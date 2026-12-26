@@ -237,7 +237,6 @@ def test_render_preview_works_for_kakao_template_without_sync(api_client, kakao_
     )
     assert response.status_code == http.HTTPStatus.OK
     assert "길동" in response.content.decode()
-    # 미리보기마다 NHN 을 부르면 변수 입력 한 번에 외부 요청이 여러 번 나간다.
     assert not mock_kakao_sync.called
 
 
@@ -868,7 +867,7 @@ def test_history_detail_shows_template_title_and_failure_category(api_client, em
 
 @pytest.fixture
 def auto_template(db):
-    # 마이그레이션 0006 이 시드하지만 transaction 테스트의 flush 뒤에는 없을 수 있다.
+    # 0006 시드는 transaction 테스트의 flush 뒤에 없을 수 있다.
     return EmailNotificationTemplate.objects.filter_active().get_or_create(
         code="modification_audit_approved",
         defaults={"title": "수정 심사 승인", "sent_from": "from@example.com", "data": '{"title":"t","body":"b"}'},

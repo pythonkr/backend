@@ -46,7 +46,7 @@ class PublicFileAdminViewSet(
             PublicFile.objects.filter(pk=instance.pk).hard_delete()
         except ProtectedError as e:  # 확인한 뒤에 누군가 이 파일을 연결했다
             raise in_use_error(["방금 연결된 데이터"]) from e
-        # 기록을 지워야 같은 이름으로 다시 올릴 수 있다. 저장소 파일은 커밋 뒤에 지운다.
+        # 기록까지 지워야 같은 이름으로 다시 올릴 수 있다.
         storage, name = instance.file.storage, instance.file.name
         transaction.on_commit(lambda: storage.delete(name), robust=True)
 

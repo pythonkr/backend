@@ -11,10 +11,7 @@ def in_use_error(usages: list[str]) -> exceptions.ValidationError:
 
 
 class RejectDestroyInUseMixin(viewsets.GenericViewSet):
-    """다른 데이터가 아직 쓰고 있으면 삭제를 거절하고 어디서 쓰는지 알린다.
-
-    soft delete 라 지워도 참조는 남고, 남은 참조가 지워진 행을 가리켜 다른 화면의 저장을 막는다.
-    """
+    """soft delete 는 참조를 남겨 지워진 행을 가리키게 하므로, 쓰는 중이면 거절하고 쓰는 곳을 알린다."""
 
     # 역참조 accessor → 화면에 보일 이름, 또는 (이름, 그중 '쓰는 중'으로 셀 조건)
     in_use_relations: ClassVar[dict[str, str | tuple[str, dict[str, Any]]]]

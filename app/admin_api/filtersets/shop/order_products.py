@@ -44,7 +44,7 @@ class OrderProductRelationAdminFilterSet(filters.FilterSet):
     price_min = filters.NumberFilter(field_name="price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="price", lookup_expr="lte")
 
-    # 주문 목록(OrderAdminFilterSet)의 같은 이름 조건과 맞춘다 — 주문 ID 는 이 상품이 속한 주문의 ID.
+    # 주문 ID 는 이 상품이 속한 주문의 ID 다.
     id_prefix = filters.CharFilter(method="filter_by_id_prefix", help_text="주문 ID 앞부분")
     search = filters.CharFilter(method="filter_by_search", help_text="이름·이메일·주문 ID 앞부분 중 하나라도 맞으면")
 

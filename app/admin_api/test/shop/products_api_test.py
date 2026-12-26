@@ -591,7 +591,6 @@ def test_admin_option_update_allows_stock_equal_to_sold_count(api_client, option
 
 @pytest.mark.django_db
 def test_admin_option_update_allows_negative_stock_to_close_a_sold_option(api_client, option_group, sold_option):
-    # 판매 수와 같은 값으로 마감하면 환불 시 다시 팔린다 — 음수는 환불과 무관하게 계속 품절이다.
     response = OptionGroupsAdminApi(http_client=api_client).update(
         option_group.id, _option_payload(sold_option, stock=-1)
     )

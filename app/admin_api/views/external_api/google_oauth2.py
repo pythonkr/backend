@@ -32,7 +32,7 @@ class GoogleOAuth2AdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.Model
     def issue_access_token(self, request: request.Request, *args: tuple, **kwargs: dict) -> response.Response:
         instance = self.get_object()
         data = GoogleOAuth2AdminAccessTokenSerializer(instance=instance).data
-        # 이전에 등록한 토큰도 확인하는 김에 계정 이메일을 채워 이름으로 쓴다.
+        # 예전에 등록한 기록도 확인할 때 이메일을 채운다.
         email = data["email"] or (data["is_valid"] and fetch_token_email(data["access_token"], token_info={}))
         if email and email != instance.email:
             GoogleOAuth2.objects.filter(pk=instance.pk).update(email=email)

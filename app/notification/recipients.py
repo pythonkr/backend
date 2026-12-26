@@ -31,12 +31,11 @@ def normalize_recipient(channel: NotificationChannel, value: str) -> str:
 
 
 def get_recipient_identity(recipient: str) -> str:
-    """같은 사람인지 비교하는 값. 정규화된 수신처를 넣는다."""
+    """정규화된 수신처를 받는다."""
     return recipient.casefold()
 
 
 def get_recipient_error(channel: NotificationChannel, recipient: str) -> str | None:
-    """정규화된 수신처로 이 채널 발송이 불가능하면 그 이유를 돌려준다."""
     if channel is NotificationChannel.EMAIL:
         try:
             validate_email(recipient)
@@ -55,7 +54,6 @@ def get_recipient_error(channel: NotificationChannel, recipient: str) -> str | N
 
 
 def get_own_contact(channel: NotificationChannel, user: object) -> str:
-    """시험 발송을 받을 운영진 본인의 연락처. 문자·알림톡은 계정에 저장한 휴대폰 번호를 쓴다."""
     raw = getattr(user, "email" if channel is NotificationChannel.EMAIL else "phone", None) or ""
     return normalize_recipient(channel, raw)
 
@@ -72,7 +70,7 @@ class RecipientRow:
     merged_keys: list[str] = field(default_factory=list)
     missing_variables: list[str] = field(default_factory=list)
     conflicting_variables: list[str] = field(default_factory=list)
-    # 호출하는 쪽에서 미리 채우면 그대로 제외된다 (예: 환불된 건).
+    # 미리 채우면 그대로 제외된다 (예: 환불된 건).
     skip_code: SkipCode | None = None
     recipient_error: str | None = None
 
@@ -127,10 +125,9 @@ def resolve_recipients(
     excluded_keys: Iterable[str] = (),
     recipient_overrides: dict[str, str] | None = None,
 ) -> ResolvedRecipients:
-    """발송 후보를 실제로 보낼 목록과 제외 목록으로 나눈다. 미리보기와 발송이 같은 결과를 쓰도록 이 함수만 거친다.
+    """미리보기와 발송이 같은 결과를 쓰도록 대상 정리는 이 함수만 거친다.
 
-    `unique_recipient` 면 key 하나로 한 제외·주소 변경이 그 사람의 모든 건에 적용된다 — 대표 건에만 적용하면
-    나머지 건이 예전 주소로 나간다.
+    `unique_recipient` 면 제외·주소 변경을 그 사람의 모든 건에 적용한다 — 대표 건에만 하면 나머지가 예전 주소로 나간다.
     """
     rows, excluded, overrides = list(rows), set(excluded_keys), recipient_overrides or {}
 

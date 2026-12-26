@@ -29,7 +29,7 @@ def _raise_unless_overridden(reason: str | None, context: dict) -> None:
         return
     if reason in _REFUND_DATE_OVERRIDABLE_REASONS and not context.get("check_refundable_date", True):
         return
-    # 주문 가져오기로 만든 주문은 어드민 밖에서 결제돼 취소할 PG 거래가 없다 — 운영자만 상태를 환불로 정리한다.
+    # 가져온 주문은 어드민 밖에서 결제돼 취소할 PG 거래가 없다.
     if reason == NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST and context.get("allow_without_pg"):
         return
     raise serializers.ValidationError(reason)
@@ -107,7 +107,7 @@ class OrderTotalRefundSerializer(serializers.ModelSerializer):
         order = typing.cast(Order, self.instance)
         _raise_unless_overridden(order.not_fully_refundable_reason, self.context)
 
-        # 무료 주문이나 가져온 주문은 취소할 PG 거래가 없다 — 상태만 환불로 정리한다.
+        # 무료·가져온 주문은 취소할 PG 거래가 없어 상태만 정리한다.
         if self.expected_refund_price > 0 and order.latest_imp_id:
             portone_client.req_cancel_payment(
                 imp_id=order.latest_imp_id,
@@ -180,7 +180,7 @@ class OrderProductRefundSerializer(serializers.ModelSerializer):
         before_leftover_price = order.current_paid_price
         after_leftover_price = before_leftover_price - refund_request_price
 
-        # 무료 상품이나 가져온 주문의 상품은 취소할 PG 거래가 없다 — 상태만 환불로 정리한다.
+        # 무료·가져온 주문은 취소할 PG 거래가 없어 상태만 정리한다.
         if refund_request_price > 0 and order.latest_imp_id:
             portone_client.req_cancel_payment(
                 imp_id=order.latest_imp_id,

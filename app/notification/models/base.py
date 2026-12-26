@@ -270,7 +270,7 @@ class NotificationHistorySentToBase(BaseAbstractModel):
         default=NotificationStatus.CREATED,
         db_index=True,
     )
-    # queryset.update() 로 바뀌면 updated_at 이 갱신되지 않아 "발송 중에 멈춘 건" 판단에 따로 둔다.
+    # queryset.update() 는 updated_at 을 바꾸지 않아 상태가 바뀐 시각을 따로 둔다.
     status_changed_at = models.DateTimeField(default=timezone.now, null=True, blank=True)
     failure_reason = models.TextField(null=True, blank=True)
 
@@ -354,7 +354,6 @@ class NotificationHistorySentToBase(BaseAbstractModel):
     def render_as_html(self, undef_var: UnhandledVariableHandling = UnhandledVariableHandling.RANDOM) -> str:
         # autoescape=True 필수 — Template.render() 결과는 SafeString 이라 바깥 HTML 템플릿이 재이스케이프하지 않는다.
         # 여기서 escape 하지 않으면 구매자가 입력한 이름/소속이 admin 브라우저에서 그대로 실행된다.
-        # 미리보기 틀의 보낸 사람·받는 사람·시각은 템플릿 본문이 아니라 이 발송의 값이다.
         header = {
             "from_": self.history.sent_from,
             "send_to": self.recipient,

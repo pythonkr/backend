@@ -380,7 +380,6 @@ def test_partial_refund_refunds_free_completed_opr_without_portone_cancel(
 def test_partial_refund_of_free_opr_keeps_leftover_price_of_paid_order(
     mock_portone_req_cancel_payment, ticket_product, order_factory
 ):
-    # 유료 주문에 섞인 0원 상품만 부분 환불 — PG 취소 없이 남은 결제 금액은 그대로여야 한다.
     completed_order = order_factory(status="completed")
     free_opr = OrderProductRelation.objects.create(
         order=completed_order,

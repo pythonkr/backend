@@ -15,7 +15,6 @@ def test_opr_not_refundable_reason_when_no_order(ticket_product):
 
 @pytest.mark.django_db
 def test_opr_not_refundable_reason_when_paid_order_has_no_imp_id(order_factory):
-    # 유료 상품인데 PortOne ID 가 없으면(주문 불러오기 등) PG 취소를 걸 대상이 없다.
     paid_order = order_factory(status="completed", imp_id=None)
     opr = paid_order.products.first()
     assert opr.price > 0
@@ -72,7 +71,6 @@ def test_opr_not_refundable_reason_is_none_when_price_is_zero(customer_user, tic
 
 @pytest.mark.django_db
 def test_free_completed_opr_without_imp_id_is_refundable(order_factory):
-    # 무료 상품은 PG 결제가 없어 imp_id 도 없다 — 그래도 환불(상태 정리)은 가능해야 한다.
     order = order_factory(status="completed", product_price=0, imp_id=None)
     opr = order.products.get()
 

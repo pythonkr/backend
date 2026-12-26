@@ -29,7 +29,7 @@ def test_public_file_list_searches_file_name(api_client):
 
 @pytest.fixture
 def stored_file(db) -> Iterator[PublicFile]:
-    # 저장소는 실행 사이에 남으므로 이름을 매번 새로 지어야 이름이 겹쳐 접미사가 붙지 않는다.
+    # 저장소 파일은 실행 사이에 남으므로 이름이 겹치지 않게 한다.
     file = PublicFile.objects.create(
         file=ContentFile(b"a", name=f"to-delete-{uuid.uuid4().hex}.png"), mimetype="image/png", hash="a", size=1
     )
