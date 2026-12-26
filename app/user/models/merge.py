@@ -85,7 +85,7 @@ class UserMergeHistory(BaseAbstractModel):
             raise MergeError("source_unverified_email")
 
     @cached_property
-    def skipped_rows(self) -> dict[object, tuple[Model, list[str]]]:
+    def skipped_rows(self) -> dict[tuple[str, object], tuple[Model, list[str]]]:
         """대상 계정에 같은 데이터가 있어 옮기지 않고 원래 계정에 남기는 행. merge() 중에 채워진다."""
         return {}
 
@@ -121,7 +121,8 @@ class UserMergeHistory(BaseAbstractModel):
                 if movable:
                     aggregated.setdefault(row.pk, (row, []))[1].append(field.name)
                 else:
-                    self.skipped_rows.setdefault(row.pk, (row, []))[1].append(field.name)
+                    # 정수 pk 모델끼리 같은 id 를 가질 수 있어 모델까지 키에 넣는다.
+                    self.skipped_rows.setdefault((model._meta.label, row.pk), (row, []))[1].append(field.name)
 
         for row, names in aggregated.values():
             yield UserMergeObject(history=self, target_object=row, field_names=names)
