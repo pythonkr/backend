@@ -927,3 +927,17 @@ def test_sms_test_send_needs_phone_on_account(api_client, superuser, sms_templat
     superuser.phone = "01012345678"
     superuser.save(update_fields=["phone"])
     assert api_client.post(url, payload, format="json").status_code == http.HTTPStatus.CREATED
+
+
+@pytest.mark.django_db
+def test_email_preview_shows_real_sender_recipient_and_time(api_client, email_history):
+    sent_to = email_history.sent_to_list.get()
+    url = reverse(
+        "v1:admin-notification-email-history-render-sent-to-as-html",
+        kwargs={"pk": email_history.id, "sent_to_id": sent_to.id},
+    )
+
+    html = api_client.get(url).content.decode()
+
+    assert email_history.sent_from in html and "to@example.com에게" in html
+    assert "2024. 9. 30." not in html

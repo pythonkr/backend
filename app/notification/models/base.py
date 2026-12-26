@@ -11,6 +11,7 @@ from django.db import models, transaction
 from django.template import Context, Template
 from django.template.base import VariableNode
 from django.template.loader import get_template
+from django.utils import timezone
 
 if TYPE_CHECKING:
     from django.db.models.manager import RelatedManager
@@ -349,8 +350,14 @@ class NotificationHistorySentToBase(BaseAbstractModel):
     def render_as_html(self, undef_var: UnhandledVariableHandling = UnhandledVariableHandling.RANDOM) -> str:
         # autoescape=True 필수 — Template.render() 결과는 SafeString 이라 바깥 HTML 템플릿이 재이스케이프하지 않는다.
         # 여기서 escape 하지 않으면 구매자가 입력한 이름/소속이 admin 브라우저에서 그대로 실행된다.
+        # 미리보기 틀의 보낸 사람·받는 사람·시각은 템플릿 본문이 아니라 이 발송의 값이다.
+        header = {
+            "from_": self.history.sent_from,
+            "send_to": self.recipient,
+            "sent_at": self.history.created_at or timezone.now(),
+        }
         return get_template(self.history.template_class.html_template_name).render(
-            self.render(undef_var=undef_var, autoescape=True),
+            self.render(undef_var=undef_var, autoescape=True) | header,
         )
 
     @property
