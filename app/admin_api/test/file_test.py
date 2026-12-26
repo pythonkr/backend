@@ -1,3 +1,6 @@
+import uuid
+from collections.abc import Iterator
+
 import pytest
 from cms.models import Page, Section
 from django.contrib.contenttypes.models import ContentType
@@ -25,10 +28,13 @@ def test_public_file_list_searches_file_name(api_client):
 
 
 @pytest.fixture
-def stored_file(db) -> PublicFile:
-    return PublicFile.objects.create(
-        file=ContentFile(b"a", name="to-delete.png"), mimetype="image/png", hash="a", size=1
+def stored_file(db) -> Iterator[PublicFile]:
+    # 저장소는 실행 사이에 남으므로 이름을 매번 새로 지어야 이름이 겹쳐 접미사가 붙지 않는다.
+    file = PublicFile.objects.create(
+        file=ContentFile(b"a", name=f"to-delete-{uuid.uuid4().hex}.png"), mimetype="image/png", hash="a", size=1
     )
+    yield file
+    file.file.storage.delete(file.file.name)
 
 
 def _delete(api_client, file: PublicFile):
@@ -48,10 +54,9 @@ def test_unused_file_is_removed_from_storage_and_name_can_be_reused(
     assert not storage.exists(name)
     assert not PublicFile.objects.filter(pk=stored_file.pk).exists()
     again = PublicFile.objects.create(
-        file=ContentFile(b"b", name="to-delete.png"), mimetype="image/png", hash="b", size=1
+        file=ContentFile(b"b", name=name.removeprefix("public/")), mimetype="image/png", hash="b", size=1
     )
     assert again.file.name == name
-    again.file.delete(save=False)
 
 
 @pytest.mark.django_db
