@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 from django.urls import reverse
 from rest_framework.status import (
@@ -53,7 +55,7 @@ def test_assign_attaches_tag_to_filtered_order_products(api_client, speaker_tag,
     response = api_client.post(f"{_assign_url(speaker_tag.id)}?order_id={order.id}")
 
     assert response.status_code == HTTP_200_OK
-    assert response.json() == {"affected": 1}
+    assert response.json() == {"affected": 1, "changed": 1}
     assert list(order_product.tags.all()) == [speaker_tag]
 
 
@@ -97,7 +99,7 @@ def test_unassign_detaches_tag(api_client, speaker_tag, order_factory):
     response = api_client.post(f"{_assign_url(speaker_tag.id, 'unassign')}?order_id={order.id}")
 
     assert response.status_code == HTTP_200_OK
-    assert response.json() == {"affected": 1}
+    assert response.json() == {"affected": 1, "changed": 1}
     assert speaker_tag.order_product_relations.count() == 0
 
 
@@ -138,7 +140,7 @@ def test_assign_dry_run_counts_targets_without_changing(api_client, speaker_tag,
 
     response = api_client.post(f"{_assign_url(speaker_tag.id)}?order_id={order.id}&dry_run=true")
 
-    assert response.json() == {"affected": 1}
+    assert response.json() == {"affected": 1, "changed": 1}
     assert not order.products.get().tags.exists()
 
 
@@ -162,3 +164,22 @@ def test_assign_dry_run_accepts_drf_booleans_and_rejects_unknown(
 
     assert response.status_code == expected_status
     assert not speaker_tag.order_product_relations.exists()
+
+
+@pytest.mark.django_db
+def test_assign_counts_only_order_products_that_actually_change(api_client, speaker_tag, order_factory):
+    already, fresh = order_factory(status="completed"), order_factory(status="completed")
+    speaker_tag.order_product_relations.add(already.products.get())
+
+    response = api_client.post(f"{_assign_url(speaker_tag.id)}?order_id={already.id},{fresh.id}&dry_run=true")
+
+    assert response.json() == {"affected": 2, "changed": 1}
+
+
+@pytest.mark.django_db
+def test_dry_run_on_missing_tag_is_404(api_client, order_factory):
+    order = order_factory(status="completed")
+
+    response = api_client.post(f"{_assign_url(uuid.uuid4())}?order_id={order.id}&dry_run=true")
+
+    assert response.status_code == 404

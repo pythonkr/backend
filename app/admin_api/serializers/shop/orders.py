@@ -411,4 +411,5 @@ class OrderProductRelationTagAdminSerializer(BaseAbstractSerializer, JsonSchemaS
 
 
 class OrderProductRelationTagAssignResultSerializer(serializers.Serializer):
-    affected = serializers.IntegerField()
+    affected = serializers.IntegerField(help_text="조건에 맞은 주문 상품 수 (이미 붙어 있거나 없던 건 포함)")
+    changed = serializers.IntegerField(help_text="실제로 붙이거나 뗀 (dry_run 이면 바뀔) 건수")

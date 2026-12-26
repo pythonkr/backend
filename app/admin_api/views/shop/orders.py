@@ -306,10 +306,7 @@ class OrderProductRelationTagAdminViewSet(JsonSchemaMixin, SelectablesMixin, vie
     )
     @action(detail=True, methods=["post"])
     def assign(self, request: request.Request, pk: str | None = None) -> response.Response:
-        target_ids = self._target_order_product_ids(request)
-        if not self._is_dry_run(request):
-            self.get_object().order_product_relations.add(*target_ids)
-        return response.Response({"affected": len(target_ids)})
+        return self._apply_tag(request, assign=True)
 
     @extend_schema(
         summary="주문 상품에서 태그 해제 (filterset 으로 대상 지정)",
@@ -320,7 +317,14 @@ class OrderProductRelationTagAdminViewSet(JsonSchemaMixin, SelectablesMixin, vie
     )
     @action(detail=True, methods=["post"])
     def unassign(self, request: request.Request, pk: str | None = None) -> response.Response:
-        target_ids = self._target_order_product_ids(request)
-        if not self._is_dry_run(request):
-            self.get_object().order_product_relations.remove(*target_ids)
-        return response.Response({"affected": len(target_ids)})
+        return self._apply_tag(request, assign=False)
+
+    def _apply_tag(self, req: request.Request, *, assign: bool) -> response.Response:
+        tag = self.get_object()
+        target_ids = self._target_order_product_ids(req)
+        tagged = set(tag.order_product_relations.filter(pk__in=target_ids).values_list("pk", flat=True))
+        changed = [pk for pk in target_ids if (pk in tagged) != assign]
+        if changed and not self._is_dry_run(req):
+            relations = tag.order_product_relations
+            (relations.add if assign else relations.remove)(*changed)
+        return response.Response({"affected": len(target_ids), "changed": len(changed)})
