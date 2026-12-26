@@ -1,6 +1,11 @@
 from urllib.parse import urljoin
 
-from core.const.google_api import GOOGLE_OAUTH2_AUTH_URI, GOOGLE_OAUTH2_TOKEN_INFO_URI, GOOGLE_OAUTH2_TOKEN_URI
+from core.const.google_api import (
+    GMAIL_PROFILE_URI,
+    GOOGLE_OAUTH2_AUTH_URI,
+    GOOGLE_OAUTH2_TOKEN_INFO_URI,
+    GOOGLE_OAUTH2_TOKEN_URI,
+)
 from django.conf import settings
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
@@ -71,23 +76,22 @@ def fetch_access_token(refresh_token: str, timeout: float = 10.0) -> dict:
     )
 
 
-GMAIL_PROFILE_URI = "https://gmail.googleapis.com/gmail/v1/users/me/profile"
-
-
-def fetch_token_email(access_token: str, token_info: dict | None = None) -> str | None:
-    """이름 표시용이라 확인하지 못하면 None. 운영 토큰은 email 범위가 없어 tokeninfo 대신 Gmail 프로필로 읽는다."""
+def fetch_gmail_address(access_token: str) -> str | None:
+    """운영 토큰은 email 범위가 없어 tokeninfo 가 이메일을 주지 않는다. 이름 표시용이라 실패하면 None."""
     try:
-        if email := (token_info if token_info is not None else fetch_token_info(access_token)).get("email"):
-            return email
         headers = {"Authorization": f"Bearer {access_token}"}
-        return (
-            httpx_get(url=GMAIL_PROFILE_URI, headers=headers, timeout=10.0)
-            .raise_for_status()
-            .json()
-            .get("emailAddress")
-        )
+        response = httpx_get(url=GMAIL_PROFILE_URI, headers=headers, timeout=10.0).raise_for_status()
+        return response.json().get("emailAddress")
     except HTTPError:
         return None
+
+
+def fetch_token_email(access_token: str) -> str | None:
+    try:
+        token_info = fetch_token_info(access_token)
+    except HTTPError:
+        token_info = {}
+    return token_info.get("email") or fetch_gmail_address(access_token)
 
 
 def fetch_token_info(access_token: str, timeout: float = 10.0) -> dict:

@@ -3,7 +3,7 @@ from logging import getLogger
 from core.const.serializer import COMMON_ADMIN_FIELDS
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
-from core.util.google_api import fetch_access_token, fetch_token_email, fetch_token_info
+from core.util.google_api import fetch_access_token, fetch_gmail_address, fetch_token_email, fetch_token_info
 from external_api.google_oauth2.models import GoogleOAuth2
 from httpx import HTTPError
 from rest_framework import serializers
@@ -17,20 +17,15 @@ class GoogleOAuth2AdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, 
         fields = COMMON_ADMIN_FIELDS + ("refresh_token", "email")
         read_only_fields = ("email",)
 
-    def validate_refresh_token(self, value: str) -> str:
-        if self.instance and self.instance.refresh_token == value:
-            return value
+    def validate(self, attrs: dict) -> dict:
+        token = attrs.get("refresh_token")
+        if token is None or (self.instance and self.instance.refresh_token == token):
+            return attrs
         try:
-            token_payload = fetch_access_token(value)
+            token_payload = fetch_access_token(token)
         except HTTPError as e:
-            raise serializers.ValidationError(f"Refresh token is invalid: {e}") from e
-        self._email = fetch_token_email(token_payload["access_token"])
-        return value
-
-    def save(self, **kwargs: object) -> GoogleOAuth2:
-        if hasattr(self, "_email"):
-            kwargs["email"] = self._email
-        return super().save(**kwargs)
+            raise serializers.ValidationError({"refresh_token": f"Refresh token is invalid: {e}"}) from e
+        return attrs | {"email": fetch_token_email(token_payload["access_token"])}
 
 
 class GoogleOAuth2AdminAccessTokenSerializer(serializers.Serializer):
@@ -59,4 +54,7 @@ class GoogleOAuth2AdminAccessTokenSerializer(serializers.Serializer):
             token_info = {}
 
         merged = token_payload | token_info
-        return super().to_representation(merged | {"is_valid": True, "scopes": (merged.get("scope") or "").split()})
+        email = token_info.get("email") or instance.email or fetch_gmail_address(token_payload["access_token"])
+        return super().to_representation(
+            merged | {"is_valid": True, "scopes": (merged.get("scope") or "").split(), "email": email}
+        )

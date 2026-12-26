@@ -14,7 +14,7 @@ SERIALIZER_PATH = "admin_api.serializers.external_api.google_oauth2"
 @pytest.fixture(autouse=True)
 def no_gmail_profile_lookup():
     # 이메일을 못 받으면 Gmail 프로필을 부르므로 막는다.
-    with patch("admin_api.views.external_api.google_oauth2.fetch_token_email", return_value=None) as mock:
+    with patch(f"{SERIALIZER_PATH}.fetch_gmail_address", return_value=None) as mock:
         yield mock
 
 
@@ -239,7 +239,10 @@ def test_access_token_fills_missing_email_for_older_records(api_client, google_o
 
 
 def test_fetch_token_email_returns_none_when_google_fails():
-    with patch("core.util.google_api.fetch_token_info", side_effect=HTTPError("boom")):
+    with (
+        patch("core.util.google_api.fetch_token_info", side_effect=HTTPError("boom")),
+        patch("core.util.google_api.httpx_get", side_effect=HTTPError("boom")),
+    ):
         assert fetch_token_email("tok") is None
 
 
@@ -286,4 +289,17 @@ def test_access_token_reads_email_from_gmail_when_tokeninfo_has_none(
 
     google_oauth_record.refresh_from_db()
     assert google_oauth_record.email == "mail@pycon.kr"
-    no_gmail_profile_lookup.assert_called_once_with("ya29.x", token_info={})
+    no_gmail_profile_lookup.assert_called_once_with("ya29.x")
+
+
+@pytest.mark.django_db
+def test_access_token_skips_gmail_when_email_is_already_stored(api_client, no_gmail_profile_lookup):
+    record = GoogleOAuth2.objects.create(refresh_token="rt-known", email="mail@pycon.kr")  # nosec: B106
+    with (
+        patch(f"{SERIALIZER_PATH}.fetch_access_token", return_value={"access_token": "ya29.x"}),
+        patch(f"{SERIALIZER_PATH}.fetch_token_info", return_value={}),
+    ):
+        body = api_client.post(reverse("v1:admin-google-oauth2-issue-access-token", kwargs={"pk": record.id})).json()
+
+    assert body["email"] == "mail@pycon.kr"
+    no_gmail_profile_lookup.assert_not_called()

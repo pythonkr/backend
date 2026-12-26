@@ -5,7 +5,6 @@ from admin_api.serializers.external_api.google_oauth2 import (
 from core.authz import IsSuperUser
 from core.const.tag import OpenAPITag
 from core.pagination import AdminPagination
-from core.util.google_api import fetch_token_email
 from core.viewset.json_schema_viewset import JsonSchemaMixin
 from core.viewset.selectables_viewset import SelectablesMixin
 from drf_spectacular.utils import extend_schema, extend_schema_view
@@ -33,9 +32,8 @@ class GoogleOAuth2AdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.Model
         instance = self.get_object()
         data = GoogleOAuth2AdminAccessTokenSerializer(instance=instance).data
         # 예전에 등록한 기록도 확인할 때 이메일을 채운다.
-        email = data["email"] or (data["is_valid"] and fetch_token_email(data["access_token"], token_info={}))
-        if email and email != instance.email:
-            GoogleOAuth2.objects.filter(pk=instance.pk).update(email=email)
+        if data["email"] and data["email"] != instance.email:
+            GoogleOAuth2.objects.filter(pk=instance.pk).update(email=data["email"])
         if not data["is_valid"]:
             return response.Response(
                 data={"detail": f"Failed to issue access token: {data['error']}"},
