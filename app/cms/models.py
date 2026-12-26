@@ -59,6 +59,7 @@ class Page(BaseAbstractModel):
         "subtitle": {"label": "부제목", "type": "string", "filter": "search"},
         "show_top_title_banner": {"label": "상단 타이틀 배너", "type": "boolean"},
         "show_bottom_sponsor_banner": {"label": "하단 스폰서 배너", "type": "boolean"},
+        "updated_at": {"label": "수정일", "type": "string"},
     }
 
     css = models.TextField(null=True, blank=True, default=None)

@@ -549,3 +549,10 @@ def test_sitemap_admin_reads_and_writes_display_period(api_client, superuser, do
 
     assert ok.status_code == http.HTTPStatus.OK and ok.json()["display_end_at"] is None
     assert inverted.status_code == http.HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.django_db
+def test_page_selectables_declare_updated_at(api_client):
+    response = api_client.get(reverse("v1:admin-page-response-selectables"))
+
+    assert response.json()["meta_schema"]["updated_at"]["label"] == "수정일"
