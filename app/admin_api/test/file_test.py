@@ -86,7 +86,7 @@ def test_file_referenced_by_pending_edit_or_page_body_is_kept(api_client, superu
 
     detail = _delete(api_client, stored_file).json()["errors"][0]["detail"]
 
-    assert "승인 전 수정 요청 1건" in detail and "페이지 섹션 본문 1건" in detail
+    assert "승인 전 수정 요청 1건" in detail and "페이지 섹션 본문에 붙인 주소 1건" in detail
 
 
 @pytest.mark.django_db
@@ -101,3 +101,18 @@ def test_file_only_referenced_by_deleted_data_is_hidden_but_kept_in_storage(
     stored_file.refresh_from_db()
     assert stored_file.deleted_at is not None
     assert stored_file.file.storage.exists(stored_file.file.name)
+
+
+@pytest.mark.django_db
+def test_file_whose_encoded_url_is_in_other_markdown_is_kept(api_client):
+    korean = PublicFile.objects.create(
+        file=ContentFile(b"a", name=f"행사 사진 {uuid.uuid4().hex}.png"), mimetype="image/png", hash="a", size=1
+    )
+    baker.make(Sponsor, description_ko=f"![]({korean.file.url})")
+
+    try:
+        detail = _delete(api_client, korean).json()["errors"][0]["detail"]
+    finally:
+        korean.file.storage.delete(korean.file.name)
+
+    assert "후원사 본문에 붙인 주소 1건" in detail

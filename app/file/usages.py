@@ -1,10 +1,14 @@
 from collections import defaultdict
 
-from cms.models import Section
+from core.models import MarkdownField
+from django.apps import apps
 from django.db import models
 from django.db.models.functions import Cast
+from django.utils.encoding import filepath_to_uri
 from file.models import PublicFile
+from notification.models import EmailNotificationTemplate
 from participant_portal_api.models import ModificationAudit
+from shop.product.models import Product
 
 USAGE_LABELS = {
     "user.UserExt": "사용자",
@@ -13,7 +17,11 @@ USAGE_LABELS = {
     "presentation.PresentationSpeaker": "발표자",
     "sponsor.Sponsor": "후원사",
     "product.Product": "상품",
+    "cms.Section": "페이지 섹션",
+    "notification.EmailNotificationTemplate": "메일 템플릿",
 }
+# markdown 이 아니어도 이미지 주소를 붙여 넣는 글 칸.
+_EXTRA_TEXT_FIELDS = {Product: ["description_ko", "description_en"], EmailNotificationTemplate: ["data"]}
 
 
 def _fields_by_model() -> dict[type[models.Model], list[str]]:
@@ -44,11 +52,25 @@ def find_public_file_usages(file: PublicFile) -> list[str]:
         .annotate(data_text=Cast("modification_data", models.TextField()))
         .filter(data_text__contains=str(file.pk))
     )
-    sections = Section.objects.filter_active().filter(
-        models.Q(body_ko__contains=file.file.name) | models.Q(body_en__contains=file.file.name),
-        page__deleted_at__isnull=True,
-    )
-    for label, qs in (("승인 전 수정 요청", pending), ("페이지 섹션 본문", sections)):
-        if count := qs.count():
-            in_use.append(f"{label} {count}건")
+    if count := pending.count():
+        in_use.append(f"승인 전 수정 요청 {count}건")
+
+    # 본문에는 file.url 이 들어가 한글·공백이 퍼센트 인코딩돼 있을 수 있다.
+    names = {file.file.name, filepath_to_uri(file.file.name)}
+    for model, field_names in _text_fields_by_model().items():
+        q = models.Q()
+        for field in field_names:
+            for name in names:
+                q |= models.Q(**{f"{field}__contains": name})
+        if count := model.objects.filter_active().filter(q).count():
+            in_use.append(f"{USAGE_LABELS.get(model._meta.label, model._meta.verbose_name)} 본문에 붙인 주소 {count}건")
     return in_use
+
+
+def _text_fields_by_model() -> dict[type[models.Model], list[str]]:
+    fields = defaultdict(list, {model: list(names) for model, names in _EXTRA_TEXT_FIELDS.items()})
+    for model in apps.get_models():
+        if model._meta.object_name.startswith("Historical"):
+            continue
+        fields[model] += [f.name for f in model._meta.concrete_fields if isinstance(f, MarkdownField)]
+    return {model: names for model, names in fields.items() if names}
