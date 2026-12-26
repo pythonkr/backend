@@ -65,8 +65,13 @@ class DomainGroup(BaseAbstractModel):
             count, roots = len(active), sum(s.parent_sitemap_id is None for s in active)
         else:
             roots = self.root_sitemap_count
-        # 하위 없는 최상위 메뉴 하나만 있으면 그룹과 함께 지운다.
-        if count and not (count == 1 and roots == 1):
+        # 하위 없는 최상위 메뉴 하나만 있으면 그룹과 함께 지운다. 하위 메뉴는 다른 그룹에 있을 수도 있다.
+        lone_root_has_children = (
+            count == 1
+            and roots == 1
+            and Sitemap.objects.filter_active().filter(parent_sitemap__in=self.sitemaps.filter_active()).exists()
+        )
+        if count and (not (count == 1 and roots == 1) or lone_root_has_children):
             return "도메인 그룹에 메뉴가 있어 삭제할 수 없습니다. 먼저 메뉴를 정리해주세요."
         return None
 

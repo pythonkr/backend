@@ -613,3 +613,20 @@ def test_page_selectables_show_linked_menu_addresses_without_n_plus_one(
         make_linked_page(f"p{i}")
     with django_assert_max_num_queries(8):
         api_client.get(url)
+
+
+@pytest.mark.django_db
+def test_domain_group_lone_root_with_child_in_another_group_cannot_be_deleted(api_client, superuser, guard_group):
+    group = DomainGroup.objects.create(name="A", domains=["a.pycon.kr"], created_by=superuser, updated_by=superuser)
+    root = Sitemap.objects.create(name="root", domain_group=group, route_code="", external_link="https://e.com")
+    Sitemap.objects.create(
+        name="child", domain_group=guard_group, route_code="c", parent_sitemap=root, external_link="https://e.com"
+    )
+
+    listed = {row["id"]: row for row in api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]}
+    response = api_client.delete(reverse("v1:admin-domain-group-detail", kwargs={"pk": group.id}))
+
+    assert listed[str(group.id)]["delete_blocked_reason"] is not None
+    assert response.status_code == http.HTTPStatus.BAD_REQUEST
+    root.refresh_from_db()
+    assert root.deleted_at is None
