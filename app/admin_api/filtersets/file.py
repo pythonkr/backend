@@ -3,6 +3,7 @@ from file.models import PublicFile
 
 
 class PublicFileAdminFilterSet(filters.FilterSet):
+    name = filters.CharFilter(field_name="file", lookup_expr="icontains", help_text="파일 이름")
     mimetype = filters.CharFilter(lookup_expr="icontains")
     hash = filters.CharFilter(lookup_expr="iexact")
     created_at__year = filters.NumberFilter(field_name="created_at", lookup_expr="year")
@@ -11,4 +12,4 @@ class PublicFileAdminFilterSet(filters.FilterSet):
 
     class Meta:
         model = PublicFile
-        fields = ["mimetype", "hash", "created_by", "created_after", "created_before"]
+        fields = ["name", "mimetype", "hash", "created_by", "created_after", "created_before"]
