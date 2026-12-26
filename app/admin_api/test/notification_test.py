@@ -861,3 +861,28 @@ def test_history_detail_shows_template_title_and_failure_category(api_client, em
 
     assert body["template_title"] == email_history.template.title
     assert body["sent_to_list"][0]["failure_category"] == "connection"
+
+
+# ---- 자동 발송 템플릿 ------------------------------------------------------------
+
+
+@pytest.fixture
+def auto_template(db):
+    # 마이그레이션 0006 이 시드하지만 transaction 테스트의 flush 뒤에는 없을 수 있다.
+    return EmailNotificationTemplate.objects.filter_active().get_or_create(
+        code="modification_audit_approved",
+        defaults={"title": "수정 심사 승인", "sent_from": "from@example.com", "data": '{"title":"t","body":"b"}'},
+    )[0]
+
+
+@pytest.mark.django_db
+def test_auto_send_template_is_marked_and_protected(api_client, auto_template, email_template):
+    detail = reverse("v1:admin-notification-email-template-detail", kwargs={"pk": auto_template.id})
+    rows = {r["id"]: r for r in api_client.get(reverse("v1:admin-notification-email-template-list")).json()["results"]}
+
+    assert (rows[str(auto_template.id)]["is_auto_send"], rows[str(email_template.id)]["is_auto_send"]) == (True, False)
+    assert api_client.patch(detail, {"code": "renamed"}, format="json").status_code == http.HTTPStatus.BAD_REQUEST
+    assert api_client.patch(detail, {"title": "새 제목"}, format="json").status_code == http.HTTPStatus.OK
+    assert api_client.delete(detail).status_code == http.HTTPStatus.BAD_REQUEST
+    auto_template.refresh_from_db()
+    assert (auto_template.code, auto_template.deleted_at) == ("modification_audit_approved", None)

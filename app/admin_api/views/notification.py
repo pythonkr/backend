@@ -16,6 +16,7 @@ from admin_api.serializers.notification import (
     NHNCloudSMSNotificationTemplateListAdminSerializer,
     NotificationHistoryRetryRequestAdminSerializer,
     NotificationTemplateRenderRequestAdminSerializer,
+    is_auto_send_template,
 )
 from core.authz import IsSuperUser
 from core.const.tag import OpenAPITag
@@ -32,7 +33,9 @@ from notification.models import (
     NHNCloudSMSNotificationHistory,
     NHNCloudSMSNotificationTemplate,
 )
+from notification.models.base import NotificationTemplateBase
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.mixins import CreateModelMixin, ListModelMixin, RetrieveModelMixin
 from rest_framework.renderers import StaticHTMLRenderer
@@ -50,6 +53,12 @@ HISTORY_METHODS = ["list", "retrieve", "create", "retry", "retry_sent_to", "rend
 
 class _NotiTemplateAdminActionMixin(JsonSchemaMixin, SelectablesMixin):
     permission_classes = [IsSuperUser]
+
+    def perform_destroy(self, instance: NotificationTemplateBase) -> None:
+        if is_auto_send_template(instance):
+            raise ValidationError("자동 발송에 쓰는 템플릿이라 삭제할 수 없습니다.")
+        super().perform_destroy(instance)
+
     filterset_class = NotificationTemplateAdminFilterSet
     list_serializer_class: type
 

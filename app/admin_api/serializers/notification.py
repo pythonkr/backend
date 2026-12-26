@@ -31,6 +31,10 @@ from notification.recipients import get_recipient_error, get_recipient_identity,
 from rest_framework import serializers
 
 
+def is_auto_send_template(template: NotificationTemplateBase) -> bool:
+    return template.code in NotificationChannel.from_template_class(type(template)).auto_send_template_codes
+
+
 def _validate_template_data(value: str, template_class: type[NotificationTemplateBase]) -> str:
     # 에디터가 컴파일된 HTML을 통째로 넣는 실수를 발송 시점이 아니라 저장 시점에 잡는다.
     try:
@@ -264,6 +268,9 @@ class NHNCloudKakaoAlimTalkNotificationHistoryAdminSerializer(_NotiHistoryAdminS
 
 class _NotiTemplateAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
     template_variables = serializers.SerializerMethodField()
+    is_auto_send = serializers.SerializerMethodField(
+        help_text="코드로 찾아 자동으로 보내는 템플릿 (코드 변경·삭제 불가)"
+    )
 
     class Meta:
         fields = COMMON_ADMIN_FIELDS + (
@@ -274,10 +281,19 @@ class _NotiTemplateAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSeriali
             "editor_source",
             "sent_from",
             "template_variables",
+            "is_auto_send",
         )
 
     def get_template_variables(self, obj: NotificationTemplateBase) -> list[str]:
         return sorted(obj.template_variables)
+
+    def get_is_auto_send(self, obj: NotificationTemplateBase) -> bool:
+        return is_auto_send_template(obj)
+
+    def validate_code(self, value: str) -> str:
+        if self.instance is not None and value != self.instance.code and is_auto_send_template(self.instance):
+            raise serializers.ValidationError("자동 발송에 쓰는 템플릿이라 코드를 바꿀 수 없습니다.")
+        return value
 
     def validate_data(self, value: str) -> str:
         return _validate_template_data(value, self.Meta.model)
