@@ -251,7 +251,9 @@ class NotificationHistoryBase(BaseAbstractModel):
         if sent_to_id is not None:
             qs = qs.filter(pk=sent_to_id)
         if ids := list(qs.values_list("id", flat=True)):
-            type(self).sent_to_class.objects.filter(pk__in=ids).update(status=NotificationStatus.CREATED)
+            type(self).sent_to_class.objects.filter(pk__in=ids).update(
+                status=NotificationStatus.CREATED, status_changed_at=timezone.now()
+            )
             self._dispatch(ids)
 
 
@@ -268,6 +270,8 @@ class NotificationHistorySentToBase(BaseAbstractModel):
         default=NotificationStatus.CREATED,
         db_index=True,
     )
+    # queryset.update() 로 바뀌면 updated_at 이 갱신되지 않아 "발송 중에 멈춘 건" 판단에 따로 둔다.
+    status_changed_at = models.DateTimeField(default=timezone.now, null=True, blank=True)
     failure_reason = models.TextField(null=True, blank=True)
 
     class Meta:
@@ -374,17 +378,20 @@ class NotificationHistorySentToBase(BaseAbstractModel):
             sent_from=self.history.sent_from,
         )
 
+    def _set_status(self, status: NotificationStatus) -> None:
+        self.status, self.status_changed_at = status, timezone.now()
+
     def send(self) -> None:
-        self.status = NotificationStatus.SENDING
+        self._set_status(NotificationStatus.SENDING)
         self.failure_reason = None
-        self.save(update_fields=["status", "failure_reason"])
+        self.save(update_fields=["status", "status_changed_at", "failure_reason"])
 
         try:
             self.history.client.send_message(data=self.build_send_parameters())
         except Exception:
-            self.status = NotificationStatus.FAILED
+            self._set_status(NotificationStatus.FAILED)
             self.failure_reason = format_exc()
-            self.save(update_fields=["status", "failure_reason"])
+            self.save(update_fields=["status", "status_changed_at", "failure_reason"])
             slack_logger.exception(
                 "Notification send failed: history_id=%s template_code=%s recipient=%s",
                 self.history.id,
@@ -393,5 +400,5 @@ class NotificationHistorySentToBase(BaseAbstractModel):
             )
             raise
 
-        self.status = NotificationStatus.SENT
-        self.save(update_fields=["status"])
+        self._set_status(NotificationStatus.SENT)
+        self.save(update_fields=["status", "status_changed_at"])

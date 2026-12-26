@@ -74,10 +74,11 @@ class _NotiHistorySentToAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSe
             "dedupe_key",
             "context",
             "status",
+            "status_changed_at",
             "failure_reason",
             "failure_category",
         )
-        read_only_fields = (*COMMON_ADMIN_FIELDS, "status", "failure_reason")
+        read_only_fields = (*COMMON_ADMIN_FIELDS, "status", "status_changed_at", "failure_reason")
 
     @extend_schema_field(serializers.ChoiceField(choices=FailureCategory.choices, allow_null=True))
     def get_failure_category(self, obj: NotificationHistorySentToBase) -> str | None:

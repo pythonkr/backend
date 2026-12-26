@@ -3,6 +3,7 @@ from traceback import format_exc
 
 from celery import shared_task
 from django.apps import apps
+from django.utils import timezone
 from notification.models.base import NotificationStatus, slack_logger
 
 
@@ -25,7 +26,7 @@ def send_notification_to_recipient(model_label: str, sent_to_id: str, force: boo
     # force 는 배포 전에 큐에 들어간 작업용이다 — 이제 재시도는 상태를 대기로 돌려 보낸다.
     claimable = sent_to_class.objects.filter(pk=sent_to_id)
     if not force and not claimable.filter(status__in=(NotificationStatus.CREATED, NotificationStatus.FAILED)).update(
-        status=NotificationStatus.SENDING
+        status=NotificationStatus.SENDING, status_changed_at=timezone.now()
     ):
         return
     sent_to = sent_to_class.objects.select_related("history").get(pk=sent_to_id)
@@ -37,6 +38,7 @@ def send_notification_to_recipient(model_label: str, sent_to_id: str, force: boo
         if sent_to.status != NotificationStatus.FAILED:
             sent_to_class.objects.filter(pk=sent_to_id).update(
                 status=NotificationStatus.FAILED,
+                status_changed_at=timezone.now(),
                 failure_reason=format_exc(),
             )
             slack_logger.exception(

@@ -336,3 +336,23 @@ def test_retried_task_skips_row_sent_in_the_meantime(email_template, django_capt
         send_notification_to_recipient(*delay.call_args.args, **delay.call_args.kwargs)
 
     mock_client.send_message.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_status_changed_at_moves_on_every_status_change(email_template, django_capture_on_commit_callbacks):
+    history = _create_history(email_template)
+    sent_to = history.sent_to_list.get()
+    created_at = sent_to.status_changed_at
+    assert created_at is not None
+
+    history.sent_to_list.update(status=NotificationStatus.FAILED, status_changed_at=None)
+    with patch("notification.tasks.send_notification_to_recipient.delay"):
+        with django_capture_on_commit_callbacks(execute=True):
+            history.retry(statuses=[NotificationStatus.FAILED])
+    retried_at = history.sent_to_list.get().status_changed_at
+    assert retried_at is not None
+
+    with patch.object(EmailNotificationHistory, "client"):
+        send_notification_to_recipient(sent_to._meta.label_lower, sent_to.id)
+    sent_to.refresh_from_db()
+    assert sent_to.status == NotificationStatus.SENT and sent_to.status_changed_at > retried_at
