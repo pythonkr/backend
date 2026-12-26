@@ -68,7 +68,7 @@ class UserExt(ScanCodeMixin, AbstractUser):
         "email": {"label": "이메일", "type": "string", "filter": "search"},
         "nickname": {"label": "닉네임", "type": "string", "filter": "search"},
         "is_active": {"label": "활성", "type": "boolean"},
-        "is_superuser": {"label": "스태프", "type": "boolean"},
+        "is_superuser": {"label": "최고 관리자", "type": "boolean"},
     }
 
     image = models.ForeignKey("file.PublicFile", on_delete=models.PROTECT, null=True, blank=True)
