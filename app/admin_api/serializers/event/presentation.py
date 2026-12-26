@@ -28,6 +28,16 @@ class PresentationCategoryAdminSerializer(BaseAbstractSerializer, JsonSchemaSeri
 
 
 class PresentationAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
+    class SpeakerSummarySerializer(serializers.ModelSerializer):
+        nickname_ko = serializers.CharField(source="user.nickname_ko", read_only=True, allow_null=True)
+        nickname_en = serializers.CharField(source="user.nickname_en", read_only=True, allow_null=True)
+
+        class Meta:
+            model = PresentationSpeaker
+            fields = read_only_fields = ("id", "user", "nickname_ko", "nickname_en")
+
+    speakers = SpeakerSummarySerializer(many=True, read_only=True, source="active_speakers")
+    is_scheduled = serializers.SerializerMethodField(help_text="시간표에 배치된 일정이 있는지")
     categories = serializers.PrimaryKeyRelatedField(
         many=True, required=False, queryset=PresentationCategory.objects.filter_active()
     )
@@ -52,7 +62,15 @@ class PresentationAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, 
             "image",
             "description_ko",
             "description_en",
+            "speakers",
+            "is_scheduled",
         )
+
+    def get_is_scheduled(self, obj: Presentation) -> bool:
+        # 목록은 annotation 으로 한 번에 구하고, 생성·수정 응답만 직접 조회한다.
+        if (annotated := getattr(obj, "has_room_schedule", None)) is not None:
+            return annotated
+        return obj.room_schedules.filter_active().exists()
 
     def validate(self, attrs: dict) -> dict:
         type = attrs.get("type", getattr(self.instance, "type", None))

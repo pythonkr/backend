@@ -1,3 +1,4 @@
+from core.filter.multi_field import MultiFieldOrCharFilter
 from django_filters import rest_framework as filters
 
 
@@ -18,6 +19,13 @@ class PresentationCategoryAdminFilterSet(filters.FilterSet):
 class PresentationAdminFilterSet(filters.FilterSet):
     type = filters.UUIDFilter(field_name="type_id")
     event = filters.UUIDFilter(field_name="type__event_id")
+    category = filters.BaseInFilter(field_name="categories", distinct=True)
+    title = MultiFieldOrCharFilter(field_names=["title_ko", "title_en"], lookup_expr="icontains")
+    speaker = MultiFieldOrCharFilter(
+        field_names=["speakers__user__nickname_ko", "speakers__user__nickname_en", "speakers__user__username"],
+        lookup_expr="icontains",
+        distinct=True,
+    )
 
 
 class PresentationSpeakerAdminFilterSet(filters.FilterSet):
