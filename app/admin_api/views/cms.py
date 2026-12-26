@@ -16,6 +16,7 @@ from core.pagination import AdminPagination
 from core.viewset.json_schema_viewset import JsonSchemaMixin
 from core.viewset.selectables_viewset import SelectablesMixin
 from django.db import transaction
+from django.db.models import Count, Q
 from drf_spectacular.utils import extend_schema, extend_schema_view, inline_serializer
 from drf_standardized_errors.openapi_serializers import (
     ValidationErrorEnum,
@@ -33,20 +34,24 @@ class DomainGroupAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelV
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = DomainGroupAdminSerializer
     permission_classes = [IsSuperUser]
-    queryset = DomainGroup.objects.filter_active().select_related_with_user().order_by("-created_at", "pk")
+    queryset = (
+        DomainGroup.objects.filter_active()
+        .select_related_with_user()
+        .annotate(
+            active_sitemap_count=Count("sitemaps", filter=Q(sitemaps__deleted_at__isnull=True)),
+            root_sitemap_count=Count(
+                "sitemaps", filter=Q(sitemaps__deleted_at__isnull=True, sitemaps__parent_sitemap__isnull=True)
+            ),
+        )
+        .order_by("-created_at", "pk")
+    )
 
     def perform_destroy(self, instance: DomainGroup) -> None:
-        if DomainGroup.objects.filter_active().count() <= 1:
-            raise exceptions.ValidationError("마지막 DomainGroup은 삭제할 수 없습니다.")
+        if reason := instance.get_delete_blocked_reason():
+            raise exceptions.ValidationError(reason)
 
         active = list(instance.sitemaps.filter_active())
-        is_lone_root = (
-            len(active) == 1 and active[0].parent_sitemap_id is None and not active[0].children.filter_active().exists()
-        )
-        if active and not is_lone_root:
-            raise exceptions.ValidationError(
-                "DomainGroup 하위에 Sitemap이 있어 삭제할 수 없습니다. 먼저 Sitemap을 정리해주세요."
-            )
+        is_lone_root = len(active) == 1
 
         with transaction.atomic():
             if is_lone_root:

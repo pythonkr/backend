@@ -556,3 +556,29 @@ def test_page_selectables_declare_updated_at(api_client):
     response = api_client.get(reverse("v1:admin-page-response-selectables"))
 
     assert response.json()["meta_schema"]["updated_at"]["label"] == "수정일"
+
+
+@pytest.mark.django_db
+def test_domain_group_shows_why_it_cannot_be_deleted(api_client, superuser, domain_group, guard_group):
+    Sitemap.objects.create(
+        name="r1", domain_group=domain_group, route_code="", created_by=superuser, updated_by=superuser
+    )
+    Sitemap.objects.create(
+        name="r2", domain_group=domain_group, route_code="x", created_by=superuser, updated_by=superuser
+    )
+    Sitemap.objects.create(
+        name="root", domain_group=guard_group, route_code="", created_by=superuser, updated_by=superuser
+    )
+
+    rows = {r["id"]: r for r in api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]}
+
+    assert rows[str(domain_group.id)]["delete_blocked_reason"]
+    assert rows[str(guard_group.id)]["delete_blocked_reason"] is None
+    assert api_client.delete(reverse("v1:admin-domain-group-detail", kwargs={"pk": guard_group.id})).status_code == 204
+
+
+@pytest.mark.django_db
+def test_last_domain_group_shows_why_it_cannot_be_deleted(api_client, domain_group):
+    [row] = api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]
+
+    assert row["delete_blocked_reason"] == "마지막 DomainGroup은 삭제할 수 없습니다."

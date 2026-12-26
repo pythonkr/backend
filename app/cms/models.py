@@ -53,6 +53,23 @@ class DomainGroup(BaseAbstractModel):
     def _choice_meta_fields(self) -> dict:
         return {"domains": ", ".join(self.domains)}
 
+    def get_delete_blocked_reason(self, active_group_count: int | None = None) -> str | None:
+        """목록은 `active_sitemap_count`·`root_sitemap_count` annotation 을, 그 밖에는 직접 조회한 값을 쓴다."""
+        if active_group_count is None:
+            active_group_count = DomainGroup.objects.filter_active().count()
+        if active_group_count <= 1:
+            return "마지막 DomainGroup은 삭제할 수 없습니다."
+
+        if (count := getattr(self, "active_sitemap_count", None)) is None:
+            active = list(self.sitemaps.filter_active())
+            count, roots = len(active), sum(s.parent_sitemap_id is None for s in active)
+        else:
+            roots = self.root_sitemap_count
+        # 하위 없는 최상위 메뉴 하나만 있으면 그룹과 함께 지운다.
+        if count and not (count == 1 and roots == 1):
+            return "DomainGroup 하위에 Sitemap이 있어 삭제할 수 없습니다. 먼저 Sitemap을 정리해주세요."
+        return None
+
 
 class Page(BaseAbstractModel):
     choices_meta_schema: typing.ClassVar[dict] = {

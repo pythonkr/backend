@@ -14,10 +14,18 @@ class DomainGroupAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, s
     # DRF가 ArrayField를 자동 매핑하면 inner CharField의 validator를 raw input(정규화 전)에 적용해 정상 입력도 거부됨.
     # 이를 막기 위해 inner validator 없는 ListField로 재정의하고, 정규화 + format 검증 + 그룹 간 중복 검증을 validate_domains에서 명시적으로 수행.
     domains = serializers.ListField(child=serializers.CharField(), allow_empty=False)
+    delete_blocked_reason = serializers.SerializerMethodField(
+        help_text="삭제할 수 없으면 그 이유, 삭제할 수 있으면 null"
+    )
 
     class Meta:
         model = DomainGroup
-        fields = COMMON_ADMIN_FIELDS + ("name", "domains")
+        fields = COMMON_ADMIN_FIELDS + ("name", "domains", "delete_blocked_reason")
+
+    def get_delete_blocked_reason(self, obj: DomainGroup) -> str | None:
+        if "active_domain_group_count" not in self.context:
+            self.context["active_domain_group_count"] = DomainGroup.objects.filter_active().count()
+        return obj.get_delete_blocked_reason(self.context["active_domain_group_count"])
 
     def validate_domains(self, value: list[str]) -> list[str]:
         if not (normalized := list({c for v in value if (c := v.strip().lower())})):
