@@ -114,7 +114,7 @@ class Page(BaseAbstractModel):
         sitemaps = getattr(self, "_prefetched_active_sitemaps", None)
         if sitemaps is None:
             sitemaps = self.sitemap_set.filter_active().select_related(SITEMAP_ROUTE_SELECT_RELATED, "domain_group")
-        return ", ".join(sorted(f"{s.domain_group.domains[0]}/{s.route}" for s in sitemaps))
+        return ", ".join(sorted(f"{next(iter(s.domain_group.domains), '')}/{s.route}" for s in sitemaps))
 
     def _choice_meta_fields(self) -> dict:
         return {
