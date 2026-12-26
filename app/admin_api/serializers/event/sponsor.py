@@ -20,6 +20,9 @@ class SponsorTagAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, se
         extra_kwargs: ClassVar = {"color": {"allow_blank": False}}
 
 
+_LOGO_KO_REQUIRED = "한국어 로고는 비울 수 없습니다. 영어 로고만 비울 수 있습니다."
+
+
 class SponsorAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
     tiers = serializers.PrimaryKeyRelatedField(many=True, queryset=SponsorTier.objects.filter_active())
     tags = serializers.PrimaryKeyRelatedField(many=True, queryset=SponsorTag.objects.filter_active())
@@ -38,6 +41,14 @@ class SponsorAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
             "tags",
             "fixed_at",
         )
+        # modeltranslation 은 번역 칸을 비울 수 있게 만들지만, 기본 logo 칸이 한국어 값을 따라가 비우면 저장되지 않는다.
+        extra_kwargs: ClassVar = {
+            "logo_ko": {
+                "required": True,
+                "allow_null": False,
+                "error_messages": {"required": _LOGO_KO_REQUIRED, "null": _LOGO_KO_REQUIRED},
+            }
+        }
 
     def validate(self, attrs: dict) -> dict:
         event = attrs.get("event") or self.instance.event
@@ -48,9 +59,6 @@ class SponsorAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
             )
             if any(item.event_id != event.id for item in chosen):
                 errors[field] = f"후원사와 같은 행사의 {label}만 고를 수 있습니다."
-        # 기본 logo 칸이 한국어 로고 값을 따라가므로 한국어 로고를 비우면 저장할 수 없다.
-        if "logo_ko" in attrs and attrs["logo_ko"] is None:
-            errors["logo_ko"] = "한국어 로고는 비울 수 없습니다. 영어 로고만 비울 수 있습니다."
         if errors:
             raise serializers.ValidationError(errors)
         return attrs

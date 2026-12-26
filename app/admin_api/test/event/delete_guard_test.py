@@ -99,3 +99,18 @@ def test_sponsor_korean_logo_is_required(api_client, event, payload, expected):
     response = api_client.patch(reverse("v1:sponsor-detail", kwargs={"pk": sponsor.pk}), payload, format="json")
 
     assert response.status_code == expected
+
+
+@pytest.mark.django_db
+def test_sponsor_cannot_be_created_without_korean_logo(api_client, event):
+    tier = baker.make(SponsorTier, event=event)
+    payload = {"event": str(event.id), "name_ko": "a", "name_en": "a", "tiers": [str(tier.id)], "tags": []}
+
+    response = api_client.post("/v1/admin-api/event/sponsor/", payload, format="json")
+
+    assert response.status_code == 400
+    assert response.json()["errors"][0] == {
+        "code": "required",
+        "detail": "한국어 로고는 비울 수 없습니다. 영어 로고만 비울 수 있습니다.",
+        "attr": "logo_ko",
+    }
