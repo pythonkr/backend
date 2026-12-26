@@ -4,6 +4,12 @@ from django.db.models import Model
 from rest_framework import exceptions, viewsets
 
 
+def in_use_error(usages: list[str]) -> exceptions.ValidationError:
+    return exceptions.ValidationError(
+        f"다른 곳에서 쓰고 있어 삭제할 수 없습니다: {', '.join(usages)}. 먼저 옮기거나 삭제해주세요."
+    )
+
+
 class RejectDestroyInUseMixin(viewsets.GenericViewSet):
     """다른 데이터가 아직 쓰고 있으면 삭제를 거절하고 어디서 쓰는지 알린다.
 
@@ -22,7 +28,5 @@ class RejectDestroyInUseMixin(viewsets.GenericViewSet):
             if count := related.filter(**lookups).count():
                 usages.append(f"{label} {count}건")
         if usages:
-            raise exceptions.ValidationError(
-                f"다른 곳에서 쓰고 있어 삭제할 수 없습니다: {', '.join(usages)}. 먼저 옮기거나 삭제해주세요."
-            )
+            raise in_use_error(usages)
         super().perform_destroy(instance)
