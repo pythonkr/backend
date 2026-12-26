@@ -239,7 +239,6 @@ if env.str("LEGACY_DATABASE_NAME", default=""):
 # Constance Settings
 CONSTANCE_BACKEND = "constance.backends.database.DatabaseBackend"
 CONSTANCE_CONFIG: dict[str, tuple[bool, str]] = {
-    "DEBUG_COLLECT_SESSION_DATA": (False, "디버깅용 - 세션 데이터 수집 여부"),
     # core.authz.route_toggle.RouteToggle
     "EVENT_SEASON_ROUTES_ENABLED": (
         True,
