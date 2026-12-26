@@ -40,6 +40,10 @@ class SocialAccountAdminSerializer(JsonSchemaSerializer, serializers.ModelSerial
 class EmailAddressAdminSerializer(JsonSchemaSerializer, serializers.ModelSerializer):
     str_repr = serializers.CharField(source="__str__", read_only=True)
     email = LowercasedEmailField()
+    verified = serializers.BooleanField(
+        required=False,
+        help_text="본인 확인을 마친 주소인지. 인증된 주소는 전체 계정에서 하나만 둘 수 있고, 계정 병합은 인증된 주소만 옮긴다.",
+    )
 
     class Meta:
         model = EmailAddress
