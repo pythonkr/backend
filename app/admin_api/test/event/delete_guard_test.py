@@ -86,3 +86,16 @@ def test_sponsor_rejects_moving_to_event_its_tiers_do_not_belong_to(api_client, 
     )
 
     assert response.status_code == http.HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [({"logo_ko": None, "logo_en": None}, 400), ({"logo_ko": None}, 400), ({"logo_en": None}, 200)],
+)
+def test_sponsor_korean_logo_is_required(api_client, event, payload, expected):
+    sponsor = baker.make(Sponsor, event=event)
+
+    response = api_client.patch(reverse("v1:sponsor-detail", kwargs={"pk": sponsor.pk}), payload, format="json")
+
+    assert response.status_code == expected

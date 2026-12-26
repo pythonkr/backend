@@ -48,6 +48,9 @@ class SponsorAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
             )
             if any(item.event_id != event.id for item in chosen):
                 errors[field] = f"후원사와 같은 행사의 {label}만 고를 수 있습니다."
+        # 기본 logo 칸이 한국어 로고 값을 따라가므로 한국어 로고를 비우면 저장할 수 없다.
+        if "logo_ko" in attrs and attrs["logo_ko"] is None:
+            errors["logo_ko"] = "한국어 로고는 비울 수 없습니다. 영어 로고만 비울 수 있습니다."
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
