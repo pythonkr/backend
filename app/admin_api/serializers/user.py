@@ -13,7 +13,6 @@ from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from core.serializer.nested_model_serializer import NestedFieldModelSerializer, NestedFieldSpec
 from core.serializer.read_only_serializer import ReadOnlyModelSerializer
 from core.util.thread_local import get_current_user
-from django.db import transaction
 from notification.channels import NotificationChannel
 from notification.recipients import get_recipient_error, normalize_recipient
 from rest_framework import serializers
@@ -154,7 +153,9 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
         if dooray_api_key is not empty and not (dooray_api_key or "").startswith(_DOORAY_KEY_MASK):
             instance.dooray_api_key = dooray_api_key or None
 
-        with transaction.atomic(), keep_user_email_in_sync(instance):
+        if not {"emailaddress_set", "socialaccount_set"} & validated_data.keys():
+            return super().update(instance, validated_data)
+        with keep_user_email_in_sync(instance):
             return super().update(instance, validated_data)
 
     def to_representation(self, instance: UserExt) -> dict:

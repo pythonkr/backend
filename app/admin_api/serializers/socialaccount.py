@@ -6,7 +6,6 @@ from allauth.socialaccount.models import SocialAccount, SocialApp
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from core.serializer.lowercased_email_field import LowercasedEmailField
 from core.serializer.nested_model_serializer import NestedModelSerializer
-from django.db import transaction
 from rest_framework import serializers
 from rest_framework.validators import UniqueTogetherValidator
 
@@ -60,7 +59,7 @@ class EmailAddressAdminSerializer(JsonSchemaSerializer, serializers.ModelSeriali
 
     def save(self, **kwargs: typing.Any) -> EmailAddress:
         user = self.validated_data.get("user") or self.instance.user
-        with transaction.atomic(), keep_user_email_in_sync(user):
+        with keep_user_email_in_sync(user):
             if self.validated_data.get("primary"):
                 user.emailaddress_set.filter(primary=True).exclude(pk=getattr(self.instance, "pk", None)).update(
                     primary=False

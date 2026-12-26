@@ -12,7 +12,6 @@ from core.const.tag import OpenAPITag
 from core.pagination import AdminPagination
 from core.viewset.json_schema_viewset import JsonSchemaMixin
 from core.viewset.selectables_viewset import SelectablesMixin
-from django.db import transaction
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, viewsets
 
@@ -59,5 +58,5 @@ class EmailAddressAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.Model
     filterset_class = EmailAddressAdminFilterSet
 
     def perform_destroy(self, instance: EmailAddress) -> None:
-        with transaction.atomic(), keep_user_email_in_sync(instance.user):
+        with keep_user_email_in_sync(instance.user):
             instance.delete()
