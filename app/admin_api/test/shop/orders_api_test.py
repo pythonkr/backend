@@ -663,6 +663,22 @@ def test_admin_list_filters_by_user_id(api_client, customer_user, other_user, ti
 
 
 @pytest.mark.django_db
+def test_admin_import_csv_returns_created_order_ids(api_client, ticket_product):
+    response = OrdersAdminApi(http_client=api_client).import_csv(
+        csv_file=_csv_file(
+            "name,phone,email,organization,product_id,donation_price\n"
+            f"홍길동,010-1234-5678,a@example.com,,{ticket_product.id},0\n"
+            f"김철수,010-2222-3333,b@example.com,,{ticket_product.id},0\n"
+        )
+    )
+
+    assert response.status_code == HTTP_201_CREATED
+    assert set(response.json()["order_ids"]) == {
+        str(opr.order_id) for opr in OrderProductRelation.objects.filter(product=ticket_product)
+    }
+
+
+@pytest.mark.django_db
 def test_admin_order_list_shows_customer_name_and_email(api_client, order_factory):
     order = order_factory(status="completed")
 

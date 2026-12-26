@@ -24,9 +24,9 @@ from django.core.files import File
 from django.db import models, transaction
 from django.db.models.functions import Coalesce
 from django.http.response import HttpResponse, StreamingHttpResponse
-from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema, extend_schema_view, inline_serializer
 from drf_standardized_errors.openapi_serializers import ValidationErrorResponseSerializer
-from rest_framework import exceptions, mixins, parsers, request, response, status, viewsets
+from rest_framework import exceptions, mixins, parsers, request, response, serializers, status, viewsets
 from rest_framework.decorators import action
 from shop.order import exports, imports
 from shop.order.models import Order, OrderProductRelation, OrderProductRelationTag
@@ -175,7 +175,9 @@ class OrderAdminViewSet(
             }
         },
         responses={
-            status.HTTP_201_CREATED: None,
+            status.HTTP_201_CREATED: inline_serializer(
+                "OrderImportResult", {"order_ids": serializers.ListField(child=serializers.UUIDField())}
+            ),
             status.HTTP_400_BAD_REQUEST: ValidationErrorResponseSerializer,
         },
     )
@@ -197,9 +199,8 @@ class OrderAdminViewSet(
         # 모든 serializer 의 .is_valid() 를 호출하기 위해 list comprehension 사용 (all() 의 short-circuit 회피).
         if not all([s.is_valid() for s in csv_serializers]):
             raise exceptions.ValidationError([s.errors for s in csv_serializers])
-        for s in csv_serializers:
-            s.save()
-        return response.Response(status=status.HTTP_201_CREATED)
+        order_ids = [str(s.save().order_id) for s in csv_serializers]
+        return response.Response({"order_ids": order_ids}, status=status.HTTP_201_CREATED)
 
     @extend_schema(
         summary="주문 XLSX 내보내기",
