@@ -71,8 +71,22 @@ class DomainGroup(BaseAbstractModel):
         return None
 
 
+class PageQuerySet(BaseAbstractModelQuerySet):
+    def get_choices_queryset(self) -> typing.Self:
+        # 연결 주소(route)는 상위 메뉴를 따라 계산하므로 Sitemap 선택지와 같은 깊이로 미리 읽는다.
+        active_sitemaps = Sitemap.objects.filter_active().select_related(SITEMAP_ROUTE_SELECT_RELATED, "domain_group")
+        return (
+            super()
+            .get_choices_queryset()
+            .prefetch_related(
+                models.Prefetch("sitemap_set", queryset=active_sitemaps, to_attr="_prefetched_active_sitemaps")
+            )
+        )
+
+
 class Page(BaseAbstractModel):
     choices_meta_schema: typing.ClassVar[dict] = {
+        "linked_routes": {"label": "연결 주소", "type": "string", "filter": "search"},
         "subtitle": {"label": "부제목", "type": "string", "filter": "search"},
         "show_top_title_banner": {"label": "상단 제목 배너", "type": "boolean"},
         "show_bottom_sponsor_banner": {"label": "하단 후원사 배너", "type": "boolean"},
@@ -91,11 +105,20 @@ class Page(BaseAbstractModel):
     show_top_title_banner = models.BooleanField(default=False)
     show_bottom_sponsor_banner = models.BooleanField(default=False)
 
+    objects: PageQuerySet = PageQuerySet.as_manager()
+
     def __str__(self):
         return str(self.title)
 
+    def _linked_routes(self) -> str:
+        sitemaps = getattr(self, "_prefetched_active_sitemaps", None)
+        if sitemaps is None:
+            sitemaps = self.sitemap_set.filter_active().select_related(SITEMAP_ROUTE_SELECT_RELATED, "domain_group")
+        return ", ".join(sorted(f"{s.domain_group.domains[0]}/{s.route}" for s in sitemaps))
+
     def _choice_meta_fields(self) -> dict:
         return {
+            "linked_routes": self._linked_routes(),
             "subtitle": self.subtitle,
             "show_top_title_banner": self.show_top_title_banner,
             "show_bottom_sponsor_banner": self.show_bottom_sponsor_banner,

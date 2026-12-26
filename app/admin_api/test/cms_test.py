@@ -582,3 +582,34 @@ def test_last_domain_group_shows_why_it_cannot_be_deleted(api_client, domain_gro
     [row] = api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]
 
     assert row["delete_blocked_reason"] == "마지막 도메인 그룹은 삭제할 수 없습니다."
+
+
+@pytest.mark.django_db
+def test_page_selectables_show_linked_menu_addresses_without_n_plus_one(
+    api_client, superuser, domain_group, django_assert_max_num_queries
+):
+    host = domain_group.domains[0]
+
+    def make_linked_page(title: str) -> Page:
+        page = Page.objects.create(title=title, subtitle="s", created_by=superuser, updated_by=superuser)
+        parent = Sitemap.objects.create(
+            name=f"{title}-p", domain_group=domain_group, route_code=f"{title}-p", external_link="https://e.com"
+        )
+        Sitemap.objects.create(
+            name=title, domain_group=domain_group, parent_sitemap=parent, route_code=title, page=page
+        )
+        return page
+
+    linked = make_linked_page("coc")
+    removed = Sitemap.objects.create(name="old", domain_group=domain_group, route_code="old", page=linked)
+    removed.delete()
+    Page.objects.create(title="orphan", subtitle="s", created_by=superuser, updated_by=superuser)
+
+    url = reverse("v1:admin-page-response-selectables")
+    meta = {row["title"]: row["meta"]["linked_routes"] for row in api_client.get(url).json()["results"]}
+    assert meta == {"coc": f"{host}/coc-p/coc", "orphan": ""}
+
+    for i in range(3):
+        make_linked_page(f"p{i}")
+    with django_assert_max_num_queries(8):
+        api_client.get(url)
