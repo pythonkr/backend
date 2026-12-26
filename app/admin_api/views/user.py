@@ -52,7 +52,7 @@ class UserAdminViewSet(
             and self.request.user.is_authenticated
             and str(self.request.user.pk) == self.kwargs.get("pk")
         ):
-            context["show_dooray_api_key"] = True
+            context["show_dooray_api_key_suffix"] = True
         return context
 
     def create(self, request: request.Request, *args: tuple, **kwargs: dict) -> response.Response:

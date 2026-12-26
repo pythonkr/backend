@@ -92,15 +92,17 @@ def test_retrieve_other_user_masks_token_but_checks_connection(api_client, super
     assert data["dooray_account_info"]["externalEmailAddress"] == "o@example.com"
 
 
-def test_owner_sees_real_token_on_retrieve_self(api_client, superuser, monkeypatch):
+def test_owner_sees_only_last_four_characters_on_retrieve_self(api_client, superuser, monkeypatch):
     superuser.dooray_api_key = "my-real-token"
     superuser.save(update_fields=["dooray_api_key"])
     monkeypatch.setattr(nhn_cloud_dooray_client, "members_me", _me_returns(superuser.email))
 
     data = api_client.get(_detail_url(superuser.pk)).json()
-
-    assert data["dooray_api_key"] == "my-real-token"  # 본인 상세 → 실토큰
+    assert data["dooray_api_key"] == MASK + "oken"
     assert data["dooray_account_info"]["name"] == "홍길동"
+
+    api_client.patch(_detail_url(superuser.pk), {"dooray_api_key": data["dooray_api_key"]}, format="json")
+    assert UserExt.objects.get(pk=superuser.pk).dooray_api_key == "my-real-token"
 
 
 def test_me_masks_token_and_exposes_account_info(api_client, superuser, monkeypatch):

@@ -115,7 +115,7 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
         return value
 
     def validate_dooray_api_key(self, value: str | None) -> str | None:
-        if not value or value == _DOORAY_KEY_MASK:
+        if not value or value.startswith(_DOORAY_KEY_MASK):
             return value
         if not self.instance:
             return None
@@ -140,7 +140,7 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
 
     def update(self, instance: UserExt, validated_data: dict[str, typing.Any]) -> UserExt:
         dooray_api_key = validated_data.pop("dooray_api_key", empty)
-        if dooray_api_key not in {empty, _DOORAY_KEY_MASK}:
+        if dooray_api_key is not empty and not (dooray_api_key or "").startswith(_DOORAY_KEY_MASK):
             instance.dooray_api_key = dooray_api_key or None
 
         with transaction.atomic(), keep_user_email_in_sync(instance):
@@ -148,8 +148,11 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
 
     def to_representation(self, instance: UserExt) -> dict:
         data = super().to_representation(instance)
-        if data["dooray_api_key"] and not self.context.get("show_dooray_api_key"):
-            data["dooray_api_key"] = _DOORAY_KEY_MASK
+        if key := data["dooray_api_key"]:
+            # 본인에게도 원문은 주지 않는다 — 응답·클라이언트 캐시에 남는다. 끝 4자리로 어떤 키인지만 알린다.
+            data["dooray_api_key"] = _DOORAY_KEY_MASK + (
+                key[-4:] if self.context.get("show_dooray_api_key_suffix") else ""
+            )
         return data
 
     def _apply_nested_sync(self, instance: UserExt, nested_data: dict[str, list[dict] | None]) -> None:
