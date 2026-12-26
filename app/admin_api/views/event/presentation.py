@@ -20,6 +20,7 @@ from core.authz import IsSuperUser
 from core.const.tag import OpenAPITag
 from core.pagination import AdminPagination
 from core.viewset.json_schema_viewset import JsonSchemaMixin
+from core.viewset.reject_destroy_in_use_viewset import RejectDestroyInUseMixin
 from core.viewset.selectables_viewset import SelectablesMixin
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from event.presentation.models import (
@@ -36,7 +37,12 @@ ADMIN_METHODS = ["list", "retrieve", "create", "update", "partial_update", "dest
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_EVENT_PRESENTATION]) for m in ADMIN_METHODS})
-class PresentationTypeAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+class PresentationTypeAdminViewSet(RejectDestroyInUseMixin, JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+    in_use_relations = {
+        "presentation_set": "발표",
+        "presentationcategory_set": "발표 분류",
+        "callforpresentationschedule_set": "발표 모집 일정",
+    }
     pagination_class = AdminPagination
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = PresentationTypeAdminSerializer
@@ -50,7 +56,10 @@ class PresentationTypeAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.M
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_EVENT_PRESENTATION]) for m in ADMIN_METHODS})
-class PresentationCategoryAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+class PresentationCategoryAdminViewSet(
+    RejectDestroyInUseMixin, JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet
+):
+    in_use_relations = {"presentation_set": "발표"}
     pagination_class = AdminPagination
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = PresentationCategoryAdminSerializer
@@ -91,7 +100,8 @@ class PresentationSpeakerAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewset
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_EVENT_PRESENTATION]) for m in ADMIN_METHODS})
-class RoomAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+class RoomAdminViewSet(RejectDestroyInUseMixin, JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+    in_use_relations = {"roomschedule_set": "일정"}
     pagination_class = AdminPagination
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = RoomAdminSerializer

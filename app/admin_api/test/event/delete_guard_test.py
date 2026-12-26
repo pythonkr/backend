@@ -1,0 +1,60 @@
+import http
+
+import pytest
+from django.urls import reverse
+from event.models import Event
+from event.presentation.models import Presentation, PresentationCategory, PresentationType, Room, RoomSchedule
+from event.sponsor.models import Sponsor, SponsorTag, SponsorTier
+from model_bakery import baker
+
+
+@pytest.fixture
+def event(db) -> Event:
+    return baker.make(Event)
+
+
+@pytest.fixture
+def presentation(event) -> Presentation:
+    return baker.make(Presentation, type=baker.make(PresentationType, event=event))
+
+
+def _in_use_cases(event: Event, presentation: Presentation) -> dict:
+    room = baker.make(Room, event=event)
+    baker.make(RoomSchedule, room=room, presentation=presentation)
+    category = baker.make(PresentationCategory, type=presentation.type)
+    presentation.categories.add(category)
+    tier, tag = baker.make(SponsorTier, event=event), baker.make(SponsorTag, event=event)
+    sponsor = baker.make(Sponsor, event=event)
+    sponsor.tiers.add(tier)
+    sponsor.tags.add(tag)
+    return {
+        "room": (room, "일정 1건"),
+        "presentationtype": (presentation.type, "발표 1건"),
+        "presentationcategory": (category, "발표 1건"),
+        "sponsortier": (tier, "후원사 1건"),
+        "sponsortag": (tag, "후원사 1건"),
+    }
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("resource", ["room", "presentationtype", "presentationcategory", "sponsortier", "sponsortag"])
+def test_delete_is_rejected_while_in_use(api_client, event, presentation, resource):
+    instance, usage = _in_use_cases(event, presentation)[resource]
+
+    response = api_client.delete(reverse(f"v1:{resource}-detail", kwargs={"pk": instance.pk}))
+
+    assert response.status_code == http.HTTPStatus.BAD_REQUEST
+    assert usage in response.json()["errors"][0]["detail"]
+    instance.refresh_from_db()
+    assert instance.deleted_at is None
+
+
+@pytest.mark.django_db
+def test_delete_succeeds_once_usages_are_deleted(api_client, event):
+    room = baker.make(Room, event=event)
+    schedule = baker.make(RoomSchedule, room=room, presentation=baker.make(Presentation))
+    schedule.delete()
+
+    response = api_client.delete(reverse("v1:room-detail", kwargs={"pk": room.pk}))
+
+    assert response.status_code == http.HTTPStatus.NO_CONTENT

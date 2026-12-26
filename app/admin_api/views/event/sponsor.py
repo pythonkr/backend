@@ -14,6 +14,7 @@ from core.authz import IsSuperUser
 from core.const.tag import OpenAPITag
 from core.pagination import AdminPagination
 from core.viewset.json_schema_viewset import JsonSchemaMixin
+from core.viewset.reject_destroy_in_use_viewset import RejectDestroyInUseMixin
 from core.viewset.selectables_viewset import SelectablesMixin
 from django.db import models
 from drf_spectacular.utils import extend_schema, extend_schema_view
@@ -24,7 +25,8 @@ ADMIN_METHODS = ["list", "retrieve", "create", "update", "partial_update", "dest
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_EVENT_SPONSOR]) for m in ADMIN_METHODS})
-class SponsorTierAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+class SponsorTierAdminViewSet(RejectDestroyInUseMixin, JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+    in_use_relations = {"sponsors": "후원사"}
     pagination_class = AdminPagination
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = SponsorTierAdminSerializer
@@ -45,7 +47,8 @@ class SponsorTierAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelV
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_EVENT_SPONSOR]) for m in ADMIN_METHODS})
-class SponsorTagAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+class SponsorTagAdminViewSet(RejectDestroyInUseMixin, JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+    in_use_relations = {"sponsor_set": "후원사"}
     pagination_class = AdminPagination
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = SponsorTagAdminSerializer
