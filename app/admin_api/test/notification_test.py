@@ -12,6 +12,7 @@ from notification.models import (
 from notification.models.base import NotificationStatus
 from notification.models.nhn_cloud_kakao_alimtalk import NHNCloudKakaoAlimTalkNotificationTemplateQuerySet
 from rest_framework.test import APIClient
+from user.models import UserExt
 
 
 @pytest.fixture
@@ -799,3 +800,59 @@ def test_email_history_endpoint_does_not_return_sms_histories(api_client, sms_te
     assert response.json()["results"] == []
     response = api_client.get(reverse("v1:admin-notification-sms-history-list"))
     assert response.json()["count"] == 1
+
+
+# ---- 발송 목록 조건·요약 --------------------------------------------------------
+
+
+@pytest.fixture
+def mixed_histories(email_template, superuser):
+    failed = EmailNotificationHistory.objects.create_for_recipients(
+        template=email_template,
+        recipients=[{"recipient": f"{n}@example.com", "context": {"name": n, "recipient": "x"}} for n in ("a", "b")],
+    )
+    failed.sent_to_list.filter(recipient="b@example.com").update(status=NotificationStatus.FAILED)
+    EmailNotificationHistory.objects.filter(pk=failed.pk).update(created_by=superuser)
+    sent = EmailNotificationHistory.objects.create_for_recipients(
+        template=email_template, recipients=[{"recipient": "c@example.com", "context": {"name": "c", "recipient": "x"}}]
+    )
+    EmailNotificationHistory.objects.filter(pk=sent.pk).update(created_by=UserExt.get_system_user())
+    return failed, sent
+
+
+def _history_ids(response) -> set[str]:
+    return {row["id"] for row in response.json()["results"]}
+
+
+@pytest.mark.django_db
+def test_history_list_filters_by_failure_recipient_and_period(api_client, mixed_histories):
+    failed, sent = mixed_histories
+    url = reverse("v1:admin-notification-email-history-list")
+
+    assert _history_ids(api_client.get(url, {"has_failed": "true"})) == {str(failed.id)}
+    assert _history_ids(api_client.get(url, {"has_failed": "false"})) == {str(sent.id)}
+    assert _history_ids(api_client.get(url, {"recipient": "c@"})) == {str(sent.id)}
+    assert _history_ids(api_client.get(url, {"created_at_after": "2000-01-01T00:00:00Z"})) == {
+        str(failed.id),
+        str(sent.id),
+    }
+    assert _history_ids(api_client.get(url, {"created_at_before": "2000-01-01T00:00:00Z"})) == set()
+
+
+@pytest.mark.django_db
+def test_history_list_summarises_recipients_and_sender(api_client, mixed_histories, email_template):
+    failed, sent = mixed_histories
+    rows = {
+        row["id"]: row for row in api_client.get(reverse("v1:admin-notification-email-history-list")).json()["results"]
+    }
+
+    assert (rows[str(failed.id)]["recipient_count"], rows[str(failed.id)]["first_recipient"]) == (2, "a@example.com")
+    assert (rows[str(failed.id)]["is_automatic"], rows[str(sent.id)]["is_automatic"]) == (False, True)
+    assert rows[str(failed.id)]["template_title"] == email_template.title
+
+
+@pytest.mark.django_db
+def test_history_detail_shows_template_title(api_client, email_history):
+    body = api_client.get(reverse("v1:admin-notification-email-history-detail", kwargs={"pk": email_history.id})).json()
+
+    assert body["template_title"] == email_history.template.title

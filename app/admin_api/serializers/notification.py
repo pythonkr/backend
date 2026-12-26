@@ -2,6 +2,7 @@ from json import loads as json_loads
 from typing import Any, ClassVar
 
 from core.const.serializer import COMMON_ADMIN_FIELDS
+from core.const.system import SYSTEM_USERNAME
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from django.template import TemplateSyntaxError
@@ -85,12 +86,14 @@ class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializ
         failed = serializers.IntegerField(read_only=True)
 
     template_code = serializers.CharField(read_only=True)
+    template_title = serializers.CharField(source="template.title", read_only=True, default="")
     sent_to_status_summary = SummarySerializer(read_only=True)
 
     class Meta:
         fields = COMMON_ADMIN_FIELDS + (
             "template",
             "template_code",
+            "template_title",
             "template_data",
             "sent_from",
             "sent_to_list",
@@ -153,15 +156,28 @@ class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializ
 class _NotiHistoryListAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
     # 목록 전용 — 본문 스냅샷(template_data)과 수신자 전체(sent_to_list)를 빼고 상태 요약만 남긴다.
     template_code = serializers.CharField(read_only=True)
+    template_title = serializers.CharField(source="template.title", read_only=True, default="")
     sent_to_status_summary = _NotiHistoryAdminSerializerBase.SummarySerializer(read_only=True)
+    recipient_count = serializers.IntegerField(read_only=True)
+    first_recipient = serializers.CharField(read_only=True, allow_null=True)
+    is_automatic = serializers.SerializerMethodField(
+        help_text="운영자가 아니라 시스템이 보낸 발송 (자동 메일·운영 스크립트)"
+    )
 
     class Meta:
         fields = read_only_fields = COMMON_ADMIN_FIELDS + (
             "template",
             "template_code",
+            "template_title",
             "sent_from",
             "sent_to_status_summary",
+            "recipient_count",
+            "first_recipient",
+            "is_automatic",
         )
+
+    def get_is_automatic(self, obj: NotificationHistoryBase) -> bool:
+        return obj.created_by is None or obj.created_by.username == SYSTEM_USERNAME
 
 
 class EmailNotificationHistoryListAdminSerializer(_NotiHistoryListAdminSerializerBase):
