@@ -1,12 +1,12 @@
+from admin_api.filtersets.shop.orders import OrderSearchFilterSet, first_paid_at_subquery
 from core.filter.multi_field import MultiFieldOrCharInFilter
-from django.db.models import CharField, OuterRef, Q, QuerySet
-from django.db.models.functions import Cast
+from django.db.models import QuerySet
 from django_filters import rest_framework as filters
 from shop.order.models import OrderProductRelation
 from shop.payment_history.models import PaymentHistory
 
 
-class OrderProductRelationAdminFilterSet(filters.FilterSet):
+class OrderProductRelationAdminFilterSet(OrderSearchFilterSet):
     """주문의 결제 이력 기준 조건이 있으므로 queryset 은 `annotate()` 를 거쳐야 한다."""
 
     id = filters.BaseInFilter(field_name="id")
@@ -44,49 +44,14 @@ class OrderProductRelationAdminFilterSet(filters.FilterSet):
     price_min = filters.NumberFilter(field_name="price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="price", lookup_expr="lte")
 
-    # 주문 ID 는 이 상품이 속한 주문의 ID 다.
-    id_prefix = filters.CharFilter(method="filter_by_id_prefix", help_text="주문 ID 앞부분")
-    search = filters.CharFilter(method="filter_by_search", help_text="이름·이메일·주문 ID 앞부분 중 하나라도 맞으면")
-
-    _SEARCH_FIELDS = (
-        "order__user__nickname_ko",
-        "order__user__nickname_en",
-        "order__user__username",
-        "order__user__email",
-        "order__customer_info__name",
-        "order__customer_info__email",
-        "ticket_info__name",
-        "ticket_info__email",
-    )
-
-    @staticmethod
-    def _with_order_id_text(qs: QuerySet[OrderProductRelation]) -> QuerySet[OrderProductRelation]:
-        return qs.annotate(order_id_text=Cast("order_id", CharField()))
-
-    def filter_by_id_prefix(self, qs: QuerySet[OrderProductRelation], name: str, value: str) -> QuerySet:
-        if not (prefix := value.strip().lower()):
-            return qs
-        return self._with_order_id_text(qs).filter(order_id_text__startswith=prefix)
-
-    def filter_by_search(self, qs: QuerySet[OrderProductRelation], name: str, value: str) -> QuerySet:
-        if not (term := value.strip()):
-            return qs
-        q = Q(order_id_text__startswith=term.lower())
-        for field in self._SEARCH_FIELDS:
-            q |= Q(**{f"{field}__icontains": term})
-        return self._with_order_id_text(qs).filter(q).distinct()
+    order_id_field = "order_id"
 
     @staticmethod
     def annotate(queryset: QuerySet[OrderProductRelation]) -> QuerySet[OrderProductRelation]:
         return queryset.annotate(
             order_current_status=PaymentHistory.objects.latest_per_order_field("status", outer_field="order_id"),
             order_latest_imp_id=PaymentHistory.objects.latest_per_order_field("imp_id", outer_field="order_id"),
-            order_first_paid_at=(
-                PaymentHistory.objects.filter_active()
-                .filter(order_id=OuterRef("order_id"))
-                .order_by("created_at")
-                .values("created_at")[:1]
-            ),
+            order_first_paid_at=first_paid_at_subquery(outer_field="order_id"),
         )
 
     class Meta:
