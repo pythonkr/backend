@@ -170,9 +170,7 @@ class NotificationHistoryQuerySet(BaseAbstractModelQuerySet, Generic[THistory, T
             .order_by("created_at", "pk")
             .values("recipient")[:1]
         )
-        return self.annotate(
-            recipient_count=models.Count("sent_to_list"), first_recipient=models.Subquery(first_recipient)
-        )
+        return self.annotate(first_recipient=models.Subquery(first_recipient))
 
     def prefetch_sent_to_list(self) -> Self:
         sent_to_qs = self.model.sent_to_class.objects.select_related_with_user()

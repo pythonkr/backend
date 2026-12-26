@@ -196,7 +196,7 @@ class _NotiHistoryListAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSeri
     template_code = serializers.CharField(read_only=True)
     template_title = serializers.CharField(source="template.title", read_only=True, default="")
     sent_to_status_summary = _NotiHistoryAdminSerializerBase.SummarySerializer(read_only=True)
-    recipient_count = serializers.IntegerField(read_only=True)
+    recipient_count = serializers.SerializerMethodField()
     first_recipient = serializers.CharField(read_only=True, allow_null=True)
     is_automatic = serializers.SerializerMethodField(
         help_text="운영자가 아니라 시스템이 보낸 발송 (자동 메일·운영 스크립트)"
@@ -214,6 +214,9 @@ class _NotiHistoryListAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSeri
             "is_automatic",
             "is_test",
         )
+
+    def get_recipient_count(self, obj: NotificationHistoryBase) -> int:
+        return sum(obj.sent_to_status_summary.values())
 
     def get_is_automatic(self, obj: NotificationHistoryBase) -> bool:
         return obj.created_by is None or obj.created_by.username == SYSTEM_USERNAME
