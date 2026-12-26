@@ -9,6 +9,7 @@ from admin_api.serializers.shop.orders import OrderAdminSerializer, OrderListAdm
 from admin_api.test.helpers import OrdersAdminApi
 from admin_api.views.shop.orders import OrderAdminViewSet
 from core.const.shop_error_messages import NotRefundableErrorMessages
+from django.urls import reverse
 from freezegun import freeze_time
 from model_bakery import baker
 from rest_framework import serializers
@@ -737,3 +738,20 @@ def test_admin_refund_of_imported_order_still_checks_paid_price(
     assert response.status_code == HTTP_400_BAD_REQUEST
     assert response.json()["errors"][0]["detail"] == NotRefundableErrorMessages.ORDER_REFUND_TARGET_PRICE_IS_MISMATCH
     assert not order.payment_histories.filter(status=PaymentHistoryStatus.refunded).exists()
+
+
+@pytest.mark.django_db
+def test_admin_import_returns_batch_that_filters_the_imported_orders(
+    api_client, customer_user, ticket_product, order_factory
+):
+    order_factory(status="completed")
+    rows = "".join(f"홍길동{i},010-1234-5678,{customer_user.email},,{ticket_product.id},0\n" for i in range(2))
+    body = (
+        OrdersAdminApi(http_client=api_client)
+        .import_csv(csv_file=_csv_file("name,phone,email,organization,product_id,donation_price\n" + rows))
+        .json()
+    )
+
+    listed = api_client.get(reverse("v1:admin-shop-order-list"), {"import_batch": body["import_batch"]}).json()
+
+    assert sorted(o["id"] for o in listed["results"]) == sorted(body["order_ids"])

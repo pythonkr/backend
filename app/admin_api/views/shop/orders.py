@@ -1,6 +1,7 @@
 import datetime
 import io
 import typing
+import uuid
 from codecs import BOM_UTF8
 from logging import getLogger
 
@@ -179,7 +180,11 @@ class OrderAdminViewSet(
         },
         responses={
             status.HTTP_201_CREATED: inline_serializer(
-                "OrderImportResult", {"order_ids": serializers.ListField(child=serializers.UUIDField())}
+                "OrderImportResult",
+                {
+                    "order_ids": serializers.ListField(child=serializers.UUIDField()),
+                    "import_batch": serializers.UUIDField(help_text="주문 목록의 import_batch 조건에 쓰는 값"),
+                },
             ),
             status.HTTP_400_BAD_REQUEST: ValidationErrorResponseSerializer,
         },
@@ -196,14 +201,16 @@ class OrderAdminViewSet(
             raise exceptions.ValidationError({"csv_file": "이 값이 필요합니다."})
 
         csv_df = read_uploaded_csv(csv_file.read()).astype(object).fillna("")
+        batch = uuid.uuid4()
         csv_serializers = [
-            imports.OrderProductImportSerializer(data=datum) for datum in csv_df.to_dict(orient="index").values()
+            imports.OrderProductImportSerializer(data=datum, context={"import_batch": batch})
+            for datum in csv_df.to_dict(orient="index").values()
         ]
         # 모든 serializer 의 .is_valid() 를 호출하기 위해 list comprehension 사용 (all() 의 short-circuit 회피).
         if not all([s.is_valid() for s in csv_serializers]):
             raise exceptions.ValidationError([s.errors for s in csv_serializers])
         order_ids = [str(s.save().order_id) for s in csv_serializers]
-        return response.Response({"order_ids": order_ids}, status=status.HTTP_201_CREATED)
+        return response.Response({"order_ids": order_ids, "import_batch": str(batch)}, status=status.HTTP_201_CREATED)
 
     @extend_schema(
         summary="주문 XLSX 내보내기",

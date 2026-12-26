@@ -203,6 +203,9 @@ class Order(PaymentPreparationMixin, ScanCodeMixin, BaseAbstractModel):
     name = models.TextField()
     prepared_cart_snapshot = models.JSONField(null=True, blank=True)
     prepared_cart_hash = models.CharField(max_length=PAYMENT_HASH_LENGTH, null=True, blank=True)
+    import_batch = models.UUIDField(
+        null=True, blank=True, editable=False, db_index=True, help_text="주문 가져오기 한 번에 만든 주문끼리 같은 값"
+    )
 
     payment_histories: BaseManager[PaymentHistory]
     products: BaseManager[OrderProductRelation]

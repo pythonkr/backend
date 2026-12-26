@@ -142,7 +142,9 @@ class OrderProductImportSerializer(serializers.ModelSerializer):
         total_price: int = self.product.price + additional_price
 
         order_product: OrderProductRelation = OrderProductRelation.objects.create(
-            order=Order.objects.create(user=self.user, name=self.product.name),
+            order=Order.objects.create(
+                user=self.user, name=self.product.name, import_batch=self.context.get("import_batch")
+            ),
             product=self.product,
             status=OrderProductRelation.OrderProductStatus.paid,
             price=total_price,

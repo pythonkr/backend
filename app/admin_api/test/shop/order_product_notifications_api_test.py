@@ -570,6 +570,7 @@ OPR_FILTER_SAMPLES = {
     "id_prefix": "0000",
     "search": "a",
     "tag_id": _UUID,
+    "import_batch": _UUID,
 }
 
 

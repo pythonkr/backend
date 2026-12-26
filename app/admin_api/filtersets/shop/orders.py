@@ -77,6 +77,7 @@ class OrderAdminFilterSet(OrderSearchFilterSet):
     tag_id = filters.BaseCSVFilter(
         method="filter_by_active_opr_tag_id", help_text="이 참가자 분류가 붙은 상품이 있는 주문"
     )
+    import_batch = filters.UUIDFilter(help_text="주문 가져오기 결과의 import_batch")
 
     price_min = filters.NumberFilter(field_name="latest_price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="latest_price", lookup_expr="lte")
@@ -134,4 +135,5 @@ class OrderAdminFilterSet(OrderSearchFilterSet):
             "id_prefix",
             "search",
             "tag_id",
+            "import_batch",
         ]

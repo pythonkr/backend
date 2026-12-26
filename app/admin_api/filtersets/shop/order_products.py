@@ -41,6 +41,7 @@ class OrderProductRelationAdminFilterSet(OrderSearchFilterSet):
     event_id = filters.BaseInFilter(field_name="product__category__event_id")
     is_ticket = filters.BooleanFilter(field_name="product__category__is_ticket")
     tag_id = filters.BaseCSVFilter(method="filter_by_tag_id", help_text="이 참가자 분류가 붙은 주문 상품")
+    import_batch = filters.UUIDFilter(field_name="order__import_batch", help_text="주문 가져오기 결과의 import_batch")
 
     price_min = filters.NumberFilter(field_name="price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="price", lookup_expr="lte")
@@ -84,4 +85,5 @@ class OrderProductRelationAdminFilterSet(OrderSearchFilterSet):
             "id_prefix",
             "search",
             "tag_id",
+            "import_batch",
         ]
