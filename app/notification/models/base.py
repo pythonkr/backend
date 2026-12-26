@@ -34,8 +34,8 @@ class NotificationStatus(models.TextChoices):
 
 
 def status_fields(status: NotificationStatus, **fields: object) -> dict[str, object]:
-    # queryset.update() 는 updated_at 을 바꾸지 않아 상태가 바뀐 시각을 함께 남긴다.
-    return {"status": status, "status_changed_at": timezone.now(), **fields}
+    # queryset.update() 는 updated_at 을 바꾸지 않아 직접 넣는다.
+    return {"status": status, "updated_at": timezone.now(), **fields}
 
 
 class Recipient(TypedDict):
@@ -271,7 +271,6 @@ class NotificationHistorySentToBase(BaseAbstractModel):
         default=NotificationStatus.CREATED,
         db_index=True,
     )
-    status_changed_at = models.DateTimeField(default=timezone.now, null=True, blank=True)
     failure_reason = models.TextField(null=True, blank=True)
 
     class Meta:

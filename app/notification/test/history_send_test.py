@@ -1,7 +1,9 @@
 import logging
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from django.utils import timezone
 from notification.models import EmailNotificationHistory, EmailNotificationHistorySentTo, EmailNotificationTemplate
 from notification.models.base import NotificationStatus
 from notification.tasks import send_notification_to_recipient
@@ -339,20 +341,19 @@ def test_retried_task_skips_row_sent_in_the_meantime(email_template, django_capt
 
 
 @pytest.mark.django_db
-def test_status_changed_at_moves_on_every_status_change(email_template, django_capture_on_commit_callbacks):
+def test_updated_at_moves_on_every_status_change(email_template, django_capture_on_commit_callbacks):
     history = _create_history(email_template)
     sent_to = history.sent_to_list.get()
-    created_at = sent_to.status_changed_at
-    assert created_at is not None
+    long_ago = timezone.now() - timedelta(days=1)
 
-    history.sent_to_list.update(status=NotificationStatus.FAILED, status_changed_at=None)
+    history.sent_to_list.update(status=NotificationStatus.FAILED, updated_at=long_ago)
     with patch("notification.tasks.send_notification_to_recipient.delay"):
         with django_capture_on_commit_callbacks(execute=True):
             history.retry(statuses=[NotificationStatus.FAILED])
-    retried_at = history.sent_to_list.get().status_changed_at
-    assert retried_at is not None
+    retried_at = history.sent_to_list.get().updated_at
+    assert retried_at > long_ago
 
     with patch.object(EmailNotificationHistory, "client"):
         send_notification_to_recipient(sent_to._meta.label_lower, sent_to.id)
     sent_to.refresh_from_db()
-    assert sent_to.status == NotificationStatus.SENT and sent_to.status_changed_at > retried_at
+    assert sent_to.status == NotificationStatus.SENT and sent_to.updated_at > retried_at
