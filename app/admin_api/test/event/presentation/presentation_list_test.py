@@ -68,3 +68,13 @@ def test_presentation_list_query_count_does_not_grow(api_client, django_assert_m
 
     with django_assert_max_num_queries(8):
         assert len(api_client.get(URL).json()["results"]) == 5
+
+
+@pytest.mark.django_db
+def test_presentation_speaker_search_ignores_removed_speakers(api_client, scheduled):
+    removed = UserExt.objects.create_user(username="removed", nickname_ko="지운사람", nickname_en="Removed")
+    baker.make(PresentationSpeaker, presentation=scheduled, user=removed).delete()
+
+    response = api_client.get(URL, {"speaker": "지운"})
+
+    assert response.json()["results"] == []
