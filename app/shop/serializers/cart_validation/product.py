@@ -48,7 +48,7 @@ class ProductOrderableCheckSerializer(serializers.ModelSerializer):
     """장바구니에 담긴 상품 + 옵션이 주문 가능한지 확인.
 
     ==================== 상품(Product) ====================
-    - 판매 기간 안 (orderable_starts_at <= now <= orderable_ends_at)
+    - 판매 기간 안 (orderable_starts_at <= now <= orderable_ends_at, 빈 값은 제한 없음)
     - 재고 충분 (mode 별 cart 누적 / +1 / 무시 분기)
     - 인당 최대 구매 수량 안 (mode 별)
     - 후원 금액 정책: donation_allowed + [min, max] 범위
@@ -102,7 +102,7 @@ class ProductOrderableCheckSerializer(serializers.ModelSerializer):
     def validate_product(self, product: Product) -> Product:
         # 판매 시작일 & 판매 종료일 사이가 아닌 경우 주문 불가능
         now = now_aware()
-        if not (product.orderable_starts_at <= now <= product.orderable_ends_at):
+        if now not in product.orderable_period:
             raise serializers.ValidationError(ProductNotOrderableErrorMessages.NOT_ORDERABLE_TIME.format(product.name))
 
         if product.leftover_stock is not None:

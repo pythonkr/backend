@@ -126,9 +126,16 @@ class Tag(BaseAbstractModel):
         )
 
 
+def within_period_q(dt: datetime.datetime, prefix: str) -> Q:
+    """`{prefix}_starts_at` ~ `{prefix}_ends_at` 안에 dt 가 있는지. 빈 값은 제한 없음."""
+    return (Q(**{f"{prefix}_starts_at__isnull": True}) | Q(**{f"{prefix}_starts_at__lte": dt})) & (
+        Q(**{f"{prefix}_ends_at__isnull": True}) | Q(**{f"{prefix}_ends_at__gte": dt})
+    )
+
+
 class ProductQuerySet(BaseAbstractModelQuerySet):
     def filter_visible_at(self, dt: datetime.datetime) -> typing.Self:
-        return self.filter_active().filter(visible_starts_at__lte=dt, visible_ends_at__gte=dt)
+        return self.filter_active().filter(within_period_q(dt, "visible"))
 
     def filter_visible_now(self) -> typing.Self:
         return self.filter_visible_at(now_aware())
@@ -179,10 +186,11 @@ class Product(BaseAbstractModel):
     stock = models.IntegerField(default=0)
 
     max_quantity_per_user = models.IntegerField(default=0)
-    visible_starts_at = models.DateTimeField(default=datetime.datetime.min)
-    visible_ends_at = models.DateTimeField(default=datetime.datetime.max)
-    orderable_starts_at = models.DateTimeField(default=datetime.datetime.min)
-    orderable_ends_at = models.DateTimeField(default=datetime.datetime.max)
+    # 빈 값은 제한 없음.
+    visible_starts_at = models.DateTimeField(null=True, blank=True)
+    visible_ends_at = models.DateTimeField(null=True, blank=True)
+    orderable_starts_at = models.DateTimeField(null=True, blank=True)
+    orderable_ends_at = models.DateTimeField(null=True, blank=True)
     refundable_ends_at = models.DateTimeField(
         default=datetime.datetime.max,
         null=True,
@@ -299,10 +307,7 @@ class ProductTagRelation(BaseAbstractModel):
 
 class OptionGroupQuerySet(BaseAbstractModelQuerySet):
     def filter_visible_at(self, dt: datetime.datetime) -> typing.Self:
-        return self.filter_active().filter(
-            (Q(visible_starts_at__isnull=True) | Q(visible_starts_at__lte=dt))
-            & (Q(visible_ends_at__isnull=True) | Q(visible_ends_at__gte=dt))
-        )
+        return self.filter_active().filter(within_period_q(dt, "visible"))
 
     def filter_visible_now(self) -> typing.Self:
         return self.filter_visible_at(now_aware())

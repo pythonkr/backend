@@ -2,7 +2,7 @@ from core.filter.multi_field import MultiFieldOrCharInFilter
 from core.util.dateutil import now_aware
 from django.db.models import Q
 from django_filters import rest_framework as filters
-from shop.product.models import Product
+from shop.product.models import Product, within_period_q
 
 
 class ProductAdminFilterSet(filters.FilterSet):
@@ -20,22 +20,14 @@ class ProductAdminFilterSet(filters.FilterSet):
     def filter_by_status(self, queryset, name, values):
         now = now_aware()
         q = Q()
+        visible, orderable = within_period_q(now, "visible"), within_period_q(now, "orderable")
         for value in values:
             if value == Product.CurrentStatus.OUT_OF_VISIBLE_PERIOD:
-                q |= Q(visible_starts_at__gt=now) | Q(visible_ends_at__lt=now)
+                q |= ~visible
             elif value == Product.CurrentStatus.OUT_OF_ORDERABLE_PERIOD:
-                q |= (
-                    Q(visible_starts_at__lte=now)
-                    & Q(visible_ends_at__gte=now)
-                    & (Q(orderable_starts_at__gt=now) | Q(orderable_ends_at__lt=now))
-                )
+                q |= visible & ~orderable
             elif value == Product.CurrentStatus.ACTIVE:
-                q |= (
-                    Q(visible_starts_at__lte=now)
-                    & Q(visible_ends_at__gte=now)
-                    & Q(orderable_starts_at__lte=now)
-                    & Q(orderable_ends_at__gte=now)
-                )
+                q |= visible & orderable
         return queryset.filter(q).distinct()
 
     class Meta:
