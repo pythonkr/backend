@@ -237,3 +237,19 @@ def test_admin_audit_list_shows_requester_and_filters_by_type(admin_client, audi
     assert row["requester_id"] == requester.id
     assert admin_client.get(url, {"instance_type": "userext"}).json()["results"] == []
     assert admin_client.get(url, {"instance_type": "unknown"}).status_code == status.HTTP_400_BAD_REQUEST
+
+
+def test_admin_audit_list_resolves_merged_requesters_without_extra_queries(
+    admin_client, audit, requester, django_assert_max_num_queries
+):
+    url = "/v1/admin-api/participant_portal_api/modificationaudit/"
+    with django_assert_max_num_queries(20) as captured:
+        admin_client.get(url)
+    baseline = len(captured)
+
+    merged_into = baker.make(UserExt, username="merged-into")
+    UserExt.objects.filter(pk=requester.pk).update(merged_to=merged_into)
+    with django_assert_max_num_queries(baseline) as captured:
+        [row] = admin_client.get(url).json()["results"]
+
+    assert row["requester_id"] == merged_into.id
