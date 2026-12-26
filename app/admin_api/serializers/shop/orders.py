@@ -1,4 +1,3 @@
-import typing
 from dataclasses import replace
 from functools import cached_property
 from hashlib import sha256
@@ -183,17 +182,34 @@ def _option_response_context(order_product_rel: OrderProductRelation) -> dict[st
     }
 
 
-_ROW_ERROR_SUMMARY = {
-    "missing_variables": "비어 있는 템플릿 변수가 있는 대상이 {count}건 있습니다: {names}",
-    "conflicting_variables": "합친 건들 사이에 값이 다른 템플릿 변수가 있는 대상이 {count}건 있습니다: {names}",
-}
+# (응답 attr, RecipientRow 필드, 요약 문구)
+_ROW_ERRORS = (
+    (
+        "missing_context_variables",
+        "missing_variables",
+        "비어 있는 템플릿 변수가 있는 대상이 {count}건 있습니다: {names}",
+    ),
+    (
+        "conflicting_context_variables",
+        "conflicting_variables",
+        "합친 건들 사이에 값이 다른 템플릿 변수가 있는 대상이 {count}건 있습니다: {names}",
+    ),
+)
 
 
-def _raise_row_errors(attr: str, rows: list[dict], field: str) -> typing.NoReturn:
+def _raise_row_errors(rows: list[RecipientRow]) -> None:
     """대상별 오류 위치는 그대로 두고 요약만 맨 앞에 붙인다."""
-    names = ", ".join(sorted({name for row in rows for name in row[field]}))
-    summary = ErrorDetail(_ROW_ERROR_SUMMARY[field].format(count=len(rows), names=names), code=attr)
-    raise serializers.ValidationError({api_settings.NON_FIELD_ERRORS_KEY: [summary], attr: rows})
+    for attr, field, summary in _ROW_ERRORS:
+        if bad := [r for r in rows if getattr(r, field)]:
+            names = ", ".join(sorted({name for r in bad for name in getattr(r, field)}))
+            raise serializers.ValidationError(
+                {
+                    api_settings.NON_FIELD_ERRORS_KEY: [
+                        ErrorDetail(summary.format(count=len(bad), names=names), code=attr)
+                    ],
+                    attr: [{"recipient": r.recipient, field: getattr(r, field)} for r in bad],
+                }
+            )
 
 
 class OrderSendNotificationPreviewResponseSerializer(JsonSchemaSerializer, serializers.Serializer):
@@ -354,16 +370,7 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
             rows = [replace(rows[0], recipient=own, dedupe_key="")]
         elif self.validated_data.get("preview_token", self._preview_token) != self._preview_token:
             raise ConflictError("미리보기 이후 발송 대상이나 내용이 바뀌었습니다. 다시 미리보기해 주세요.")
-        if missing := [
-            {"recipient": r.recipient, "missing_variables": r.missing_variables} for r in rows if r.missing_variables
-        ]:
-            _raise_row_errors("missing_context_variables", missing, "missing_variables")
-        if conflicting := [
-            {"recipient": r.recipient, "conflicting_variables": r.conflicting_variables}
-            for r in rows
-            if r.conflicting_variables
-        ]:
-            _raise_row_errors("conflicting_context_variables", conflicting, "conflicting_variables")
+        _raise_row_errors(rows)
 
         # create_for_recipients (DB write) + history.send() (Celery dispatch on commit).
         history = channel.history_class.objects.create_for_recipients(
