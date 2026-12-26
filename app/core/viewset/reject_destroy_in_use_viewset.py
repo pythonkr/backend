@@ -20,9 +20,7 @@ class RejectDestroyInUseMixin(viewsets.GenericViewSet):
         usages = []
         for accessor, spec in self.in_use_relations.items():
             label, lookups = (spec, {}) if isinstance(spec, str) else spec
-            related = getattr(instance, accessor)
-            related = related.filter_active() if hasattr(related, "filter_active") else related.all()
-            if count := related.filter(**lookups).count():
+            if count := getattr(instance, accessor).filter_active().filter(**lookups).count():
                 usages.append(f"{label} {count}건")
         if usages:
             raise in_use_error(usages)

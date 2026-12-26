@@ -14,6 +14,7 @@ from core.authz import IsSuperUser
 from core.const.tag import OpenAPITag
 from core.pagination import AdminPagination
 from core.viewset.json_schema_viewset import JsonSchemaMixin
+from core.viewset.reject_destroy_in_use_viewset import RejectDestroyInUseMixin
 from core.viewset.selectables_viewset import SelectablesMixin
 from django.db import transaction
 from django.db.models import Count, Q
@@ -69,21 +70,14 @@ class SectionData(typing.TypedDict):
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_CMS]) for m in ADMIN_METHODS})
-class SitemapAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+class SitemapAdminViewSet(RejectDestroyInUseMixin, JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
     pagination_class = AdminPagination
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = SitemapAdminSerializer
     permission_classes = [IsSuperUser]
     queryset = Sitemap.objects.filter_active().select_related_with_user("domain_group", *Sitemap.choices_select_related)
     filterset_fields = ["domain_group"]
-
-    def perform_destroy(self, instance: Sitemap) -> None:
-        # 삭제는 soft delete 라 하위 메뉴가 지워진 부모를 계속 가리키게 된다.
-        if instance.children.filter_active().exists():
-            raise exceptions.ValidationError(
-                "하위 메뉴가 있어 삭제할 수 없습니다. 하위 메뉴를 먼저 옮기거나 삭제해주세요."
-            )
-        super().perform_destroy(instance)
+    in_use_relations = {"children": "하위 메뉴"}
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_CMS]) for m in ADMIN_METHODS})
