@@ -149,3 +149,16 @@ def test_tag_list_shows_how_many_order_products_have_the_tag(api_client, speaker
     [row] = api_client.get(LIST_URL).json()["results"]
 
     assert row["assigned_count"] == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("value", "expected_status"), [("yes", 200), ("on", 200), ("maybe", 400)])
+def test_assign_dry_run_accepts_drf_booleans_and_rejects_unknown(
+    api_client, speaker_tag, order_factory, value, expected_status
+):
+    order = order_factory(status="completed")
+
+    response = api_client.post(f"{_assign_url(speaker_tag.id)}?order_id={order.id}&dry_run={value}")
+
+    assert response.status_code == expected_status
+    assert not speaker_tag.order_product_relations.exists()

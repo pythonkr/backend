@@ -280,7 +280,10 @@ class OrderProductRelationTagAdminViewSet(JsonSchemaMixin, SelectablesMixin, vie
 
     @staticmethod
     def _is_dry_run(req: request.Request) -> bool:
-        return req.query_params.get("dry_run", "").lower() in ("true", "1")
+        # 알 수 없는 값을 false 로 읽으면 확인하려던 요청이 실제로 태그를 바꾼다.
+        if not (value := req.query_params.get("dry_run")):
+            return False
+        return serializers.BooleanField().run_validation(value)
 
     def _target_order_product_ids(self, req: request.Request) -> list:
         # 빈 값은 django-filter 가 무시하므로 `?id=` 같은 요청이 전체 태깅으로 이어지지 않도록 값까지 확인한다.
