@@ -44,7 +44,7 @@ class Category(BaseAbstractModel):
     choices_meta_schema: typing.ClassVar[dict] = {
         "is_ticket": {"label": "티켓", "type": "boolean"},
         "group": {"label": "그룹", "type": "string", "filter": "select"},
-        "event": {"label": "이벤트", "type": "string", "filter": "select"},
+        "event": {"label": "행사", "type": "string", "filter": "select"},
     }
 
     group = models.ForeignKey(CategoryGroup, on_delete=models.PROTECT)

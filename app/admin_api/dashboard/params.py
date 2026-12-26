@@ -32,7 +32,7 @@ class _EventIdField(serializers.UUIDField):
     def __init__(self, **kwargs: object) -> None:
         kwargs.setdefault("required", False)
         kwargs.setdefault("allow_null", True)
-        kwargs.setdefault("label", "이벤트")
+        kwargs.setdefault("label", "행사")
         super().__init__(**kwargs)
 
 
@@ -57,7 +57,7 @@ class _TimeSeriesParamsSerializer(CounterParamsSerializer):
                 start, end = period
                 attrs["date_range"] = {"date_from": day_start(start), "date_to": next_day_start(end)}
         if not attrs.get("date_range"):
-            err_msg = "조회 기간을 지정하거나, 통계 기간이 설정된 이벤트를 선택하세요."
+            err_msg = "조회 기간을 지정하거나, 통계 기간이 설정된 행사를 선택하세요."
             raise serializers.ValidationError({"date_range": err_msg})
         return attrs
 

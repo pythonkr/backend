@@ -47,7 +47,7 @@ class PresentationQuerySet(BaseAbstractModelQuerySet):
 class PresentationType(BaseAbstractModel):
     choices_select_related = ("event",)
     choices_meta_schema: ClassVar[dict] = {
-        "event": {"label": "이벤트", "type": "string", "filter": "select"},
+        "event": {"label": "행사", "type": "string", "filter": "select"},
     }
 
     event = models.ForeignKey(Event, on_delete=models.PROTECT)
@@ -73,7 +73,7 @@ class PresentationCategory(BaseAbstractModel):
     choices_select_related = ("type", "type__event")
     choices_meta_schema: ClassVar[dict] = {
         "type": {"label": "발표 타입", "type": "string", "filter": "select"},
-        "event": {"label": "이벤트", "type": "string", "filter": "select"},
+        "event": {"label": "행사", "type": "string", "filter": "select"},
     }
 
     type = models.ForeignKey(PresentationType, on_delete=models.PROTECT)
@@ -102,7 +102,7 @@ class Presentation(BaseAbstractModel):
     choices_select_related = ("type", "type__event")
     choices_meta_schema: ClassVar[dict] = {
         "type": {"label": "발표 타입", "type": "string", "filter": "select"},
-        "event": {"label": "이벤트", "type": "string", "filter": "select"},
+        "event": {"label": "행사", "type": "string", "filter": "select"},
     }
 
     type = models.ForeignKey(PresentationType, on_delete=models.PROTECT)
@@ -183,7 +183,7 @@ class CallForPresentationSchedule(BaseAbstractModel):
 class Room(BaseAbstractModel):
     choices_select_related = ("event",)
     choices_meta_schema: ClassVar[dict] = {
-        "event": {"label": "이벤트", "type": "string", "filter": "select"},
+        "event": {"label": "행사", "type": "string", "filter": "select"},
         "order": {"label": "순서", "type": "number"},
     }
 

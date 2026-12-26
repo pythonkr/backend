@@ -37,7 +37,7 @@ class Sponsor(BaseAbstractModel):
 class SponsorTier(BaseAbstractModel):
     choices_select_related = ("event",)
     choices_meta_schema: typing.ClassVar[dict] = {
-        "event": {"label": "이벤트", "type": "string", "filter": "select"},
+        "event": {"label": "행사", "type": "string", "filter": "select"},
         "order": {"label": "순서", "type": "number"},
     }
 
@@ -90,7 +90,7 @@ class SponsorTierSponsorRelation(models.Model):
 class SponsorTag(BaseAbstractModel):
     choices_select_related = ("event",)
     choices_meta_schema: typing.ClassVar[dict] = {
-        "event": {"label": "이벤트", "type": "string", "filter": "select"},
+        "event": {"label": "행사", "type": "string", "filter": "select"},
     }
 
     event = models.ForeignKey(Event, on_delete=models.PROTECT)
