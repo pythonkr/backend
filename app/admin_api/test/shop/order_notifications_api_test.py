@@ -334,7 +334,10 @@ def test_notification_send_summarises_missing_variables_first(api_client, superu
         {"channel": "email", "template_id": str(template.id)}
     )
 
-    [summary, row] = response.json()["errors"]
-    assert (summary["code"], summary["attr"]) == ("missing_context_variables", "missing_context_variables")
+    [summary, *rows] = response.json()["errors"]
+    assert (summary["attr"], summary["code"]) == ("non_field_errors", "missing_context_variables")
     assert summary["detail"] == "비어 있는 템플릿 변수가 있는 대상이 1건 있습니다: coupon_code"
-    assert row["detail"] == "customer@example.com: coupon_code"
+    assert [(r["attr"], r["detail"]) for r in rows] == [
+        ("missing_context_variables.0.recipient", "customer@example.com"),
+        ("missing_context_variables.0.missing_variables", "coupon_code"),
+    ]

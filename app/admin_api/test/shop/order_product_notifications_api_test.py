@@ -531,6 +531,7 @@ def test_opr_notification_rejects_unknown_keys(api_client, opr_email_template, t
     assert response.status_code == HTTP_400_BAD_REQUEST
     errors = response.json()["errors"]
     assert [(e["attr"], e["code"]) for e in errors] == [(field, "unknown_keys"), (field, "unknown_key")]
+    assert errors[0]["detail"] == "발송 대상에 없는 key가 1개 있습니다: unknown"
     assert errors[1]["detail"] == "unknown"
     assert not EmailNotificationHistory.objects.exists()
 
@@ -607,10 +608,13 @@ def test_opr_notification_send_summarises_conflicting_variables_first(api_client
         {"channel": "email", "template_id": str(opr_email_template.id), "unique_recipient": True}
     )
 
-    [summary, row] = response.json()["errors"]
-    assert (summary["code"], summary["attr"]) == ("conflicting_context_variables", "conflicting_context_variables")
+    [summary, *rows] = response.json()["errors"]
+    assert (summary["attr"], summary["code"]) == ("non_field_errors", "conflicting_context_variables")
     assert summary["detail"] == "합친 건들 사이에 값이 다른 템플릿 변수가 있는 대상이 1건 있습니다: scancode_url"
-    assert row["detail"] == "customer@example.com: scancode_url"
+    assert [(r["attr"], r["detail"]) for r in rows] == [
+        ("conflicting_context_variables.0.recipient", "customer@example.com"),
+        ("conflicting_context_variables.0.conflicting_variables", "scancode_url"),
+    ]
 
 
 @pytest.mark.django_db
