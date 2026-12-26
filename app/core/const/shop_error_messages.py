@@ -77,14 +77,12 @@ class NotRefundableErrorMessages:
     PRODUCT_REFUND_TIME_EXPIRED = "상품의 환불 가능 기간이 지났습니다. PyCon 한국 준비 위원회에 문의해주세요."
     ONE_OF_PRODUCT_IS_NOT_REFUNDABLE = "주문 중 환불할 수 없는 상품이 존재합니다. 개별 환불을 진행해주세요."
     PRODUCT_IS_NOT_REFUNDABLE = "해당 상품은 환불할 수 없습니다. PyCon 한국 준비 위원회에 문의해주세요."
-    PRODUCT_PRICE_IS_ZERO = "환불 가능한 상품이 아닙니다. (환불할 금액이 없습니다.)"
     PRODUCT_STATUS_IS_NOT_PAID = (
         "결제하지 않았거나, 이미 사용했거나 환불한 상품입니다. PyCon 한국 준비 위원회에 문의해주세요."
     )
     ORDER_NOT_REFUNDABLE = "결제 내역 문제로 환불이 불가능한 주문입니다. PyCon 한국 준비 위원회에 문의해주세요."
     ORDER_NOT_REFUNDABLE_STATUS = "환불이 불가능한 주문 상태입니다. PyCon 한국 준비 위원회에 문의해주세요."
     ORDER_REFUNDABLE_PRODUCT_NOT_FOUND = "환불 가능한 상품이 없습니다."
-    ORDER_REFUNDABLE_PRICE_NOT_FOUND = "환불 가능한 금액이 없습니다."
     ORDER_REFUND_TARGET_PRICE_IS_MISMATCH = (
         "환불할 금액이 남은 결제 금액과 일치하지 않습니다. PyCon 한국 준비 위원회에 문의해주세요."
     )

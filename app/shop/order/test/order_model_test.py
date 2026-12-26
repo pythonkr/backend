@@ -76,9 +76,11 @@ def test_payment_history_accessors_use_prefetched_attr_when_present(order_factor
 
 
 @pytest.mark.django_db
-def test_not_fully_refundable_reason_when_no_imp_id(order_factory):
-    pending_order = order_factory()
-    assert pending_order.not_fully_refundable_reason == NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST
+def test_not_fully_refundable_reason_when_paid_order_has_no_imp_id(order_factory):
+    # 유료 주문인데 PortOne ID 가 없으면(주문 불러오기 등) PG 취소를 걸 대상이 없다.
+    paid_order = order_factory(status="completed", imp_id=None)
+    assert paid_order.first_paid_price > 0
+    assert paid_order.not_fully_refundable_reason == NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST
 
 
 @pytest.mark.django_db
@@ -118,7 +120,7 @@ def test_not_fully_refundable_reason_when_no_paid_product(order_factory):
 
 
 @pytest.mark.django_db
-def test_not_fully_refundable_reason_when_price_zero(customer_user, ticket_product):
+def test_not_fully_refundable_reason_is_none_when_price_zero(customer_user, ticket_product):
     order = Order.objects.create(user=customer_user, name="zero")
     OrderProductRelation.objects.create(
         order=order,
@@ -129,17 +131,18 @@ def test_not_fully_refundable_reason_when_price_zero(customer_user, ticket_produ
     )
     PaymentHistory.objects.create(order=order, imp_id="imp_zero", status=PaymentHistoryStatus.completed, price=0)
     refreshed = Order.objects.get(id=order.id)
-    assert refreshed.not_fully_refundable_reason == NotRefundableErrorMessages.ORDER_REFUNDABLE_PRICE_NOT_FOUND
+    assert refreshed.not_fully_refundable_reason is None
 
 
 @pytest.mark.django_db
-def test_free_completed_order_without_imp_id_not_refundable_as_no_imp_id(order_factory):
+def test_free_completed_order_without_imp_id_is_refundable(order_factory):
+    # 무료 주문은 PG 결제가 없어 imp_id 도 없다 — 그래도 환불(상태 정리)은 가능해야 한다.
     order = order_factory(status="completed", product_price=0, imp_id=None)
 
     assert order.current_status == PaymentHistoryStatus.completed
     assert order.current_paid_price == 0
     assert order.latest_imp_id is None
-    assert order.not_fully_refundable_reason == NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST
+    assert order.not_fully_refundable_reason is None
 
 
 @pytest.mark.django_db

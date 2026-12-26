@@ -8,7 +8,6 @@ import yaml
 from admin_api.serializers.shop.orders import OrderAdminSerializer, OrderListAdminSerializer
 from admin_api.test.helpers import OrdersAdminApi
 from admin_api.views.shop.orders import OrderAdminViewSet
-from core.const.shop_error_messages import NotRefundableErrorMessages
 from freezegun import freeze_time
 from model_bakery import baker
 from rest_framework.fields import DateTimeField
@@ -190,16 +189,17 @@ def test_admin_refund_action_refunds_order(api_client, mock_portone_req_cancel_p
 
 
 @pytest.mark.django_db
-def test_admin_refund_action_rejects_free_completed_order_without_portone_cancel(
+def test_admin_refund_action_refunds_free_completed_order_without_portone_cancel(
     api_client, mock_portone_req_cancel_payment, order_factory
 ):
     order = order_factory(status="completed", product_price=0, imp_id=None)
 
     response = OrdersAdminApi(http_client=api_client).refund(order.id)
 
-    assert response.status_code == HTTP_400_BAD_REQUEST
-    assert NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST in str(response.json())
+    assert response.status_code == HTTP_204_NO_CONTENT
     mock_portone_req_cancel_payment.assert_not_called()
+    assert list(order.products.values_list("status", flat=True)) == [OrderProductRelation.OrderProductStatus.refunded]
+    assert order.payment_histories.filter(status=PaymentHistoryStatus.refunded).exists()
 
 
 @pytest.mark.django_db
@@ -232,7 +232,7 @@ def test_admin_refund_product_action_returns_404_for_unknown_rel(api_client, ord
 
 
 @pytest.mark.django_db
-def test_admin_refund_product_action_rejects_free_completed_opr_without_portone_cancel(
+def test_admin_refund_product_action_refunds_free_completed_opr_without_portone_cancel(
     api_client, mock_portone_req_cancel_payment, order_factory
 ):
     order = order_factory(status="completed", product_price=0, imp_id=None)
@@ -240,9 +240,10 @@ def test_admin_refund_product_action_rejects_free_completed_opr_without_portone_
 
     response = OrdersAdminApi(http_client=api_client).refund_product(order.id, opr.id)
 
-    assert response.status_code == HTTP_400_BAD_REQUEST
-    assert NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE in str(response.json())
+    assert response.status_code == HTTP_204_NO_CONTENT
     mock_portone_req_cancel_payment.assert_not_called()
+    opr.refresh_from_db()
+    assert opr.status == OrderProductRelation.OrderProductStatus.refunded
 
 
 @pytest.mark.django_db

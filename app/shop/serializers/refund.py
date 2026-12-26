@@ -42,12 +42,13 @@ class OrderTotalRefundSerializerAttributeType(typing.TypedDict):
 class OrderTotalRefundSerializer(serializers.ModelSerializer):
     """
     Order의 사용 및 환불하지 않은 상품을 refunded 상태로 변경하고, 결제 취소를 요청합니다.
+    환불할 금액이 0원인 무료 주문은 PG 결제가 없으므로 취소 요청 없이 상태만 정리합니다.
     아래의 경우에는 ValidationError를 발생시킵니다.
-    - 주문에 PortOne ID가 없는 경우 (보통 결제가 완료되지 않았거나 주문 불러오기로 생성한 주문인 경우입니다.)
+    - 환불 가능한 결제 상태가 아닌 경우
     - 이미 사용한 상품이 있는 경우
     - 환불할 상품이 없는 경우
-    - 환불할 금액이 없는 경우
-    - 환불할 금액이 음수인 경우
+    - 환불할 금액이 있는데 주문에 PortOne ID가 없는 경우
+      (보통 결제가 완료되지 않았거나 주문 불러오기로 생성한 주문인 경우입니다.)
     - 환불할 금액이 남은 결제 금액과 일치하지 않는 경우
     - 환불 가능한 일자를 지났거나 환불 불가(refundable_ends_at=null)인 상품이 있는 경우
 
@@ -101,11 +102,13 @@ class OrderTotalRefundSerializer(serializers.ModelSerializer):
             if not (reason in _REFUND_DATE_OVERRIDABLE_REASONS and not check_refundable_date):
                 raise serializers.ValidationError(reason)
 
-        portone_client.req_cancel_payment(
-            imp_id=order.latest_imp_id,
-            refund_request_price=self.expected_refund_price,
-            current_leftover_price=self.expected_refund_price,
-        )
+        # 무료 주문은 PG 결제가 없어 취소할 거래도 없다 — 상태만 환불로 정리한다.
+        if self.expected_refund_price > 0:
+            portone_client.req_cancel_payment(
+                imp_id=order.latest_imp_id,
+                refund_request_price=self.expected_refund_price,
+                current_leftover_price=self.expected_refund_price,
+            )
 
         for rel in self.refund_target_prod_rels:
             rel.status = OrderProductRelation.OrderProductStatus.refunded
@@ -127,11 +130,13 @@ class OrderProductRefundSerializerAttributeType(typing.TypedDict):
 class OrderProductRefundSerializer(serializers.ModelSerializer):
     """
     주문에서 특정 상품에 대한 부분 환불을 진행합니다.
+    환불 금액이 0원인 무료 상품은 PG 결제가 없으므로 취소 요청 없이 상태만 정리합니다.
     아래의 경우에는 ValidationError를 발생시킵니다.
-    - 주문에 PortOne ID가 없는 경우 (보통 결제가 완료되지 않았거나 주문 불러오기로 생성한 주문인 경우입니다.)
+    - 환불 가능한 결제 상태가 아닌 경우
     - 이미 사용했거나 결제 전, 환불된 상품인 경우
+    - 환불 금액이 있는데 주문에 PortOne ID가 없는 경우
+      (보통 결제가 완료되지 않았거나 주문 불러오기로 생성한 주문인 경우입니다.)
     - 환불 가능한 일자를 지났거나 환불 불가(refundable_ends_at=null)인 상품인 경우
-    - 환불 금액이 없는 경우
 
     Context:
     - check_refundable_date (default True): 환불 가능 일자를 지났거나 환불 불가인 상품이어도 환불 허용 시 False.
@@ -177,11 +182,13 @@ class OrderProductRefundSerializer(serializers.ModelSerializer):
         before_leftover_price = order.current_paid_price
         after_leftover_price = before_leftover_price - refund_request_price
 
-        portone_client.req_cancel_payment(
-            imp_id=order.latest_imp_id,
-            refund_request_price=refund_request_price,
-            current_leftover_price=before_leftover_price,
-        )
+        # 무료 상품은 PG 결제가 없어 취소할 거래도 없다 — 상태만 환불로 정리한다.
+        if refund_request_price > 0:
+            portone_client.req_cancel_payment(
+                imp_id=order.latest_imp_id,
+                refund_request_price=refund_request_price,
+                current_leftover_price=before_leftover_price,
+            )
 
         order_product_rel.status = OrderProductRelation.OrderProductStatus.refunded
         order_product_rel.save()

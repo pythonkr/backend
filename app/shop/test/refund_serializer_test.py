@@ -42,11 +42,11 @@ def test_total_refund_happy_path_marks_all_oprs_refunded_and_records_payment_his
 
 
 @pytest.mark.django_db
-def test_total_refund_rejects_when_order_has_no_imp_id(mock_portone_req_cancel_payment, order_factory):
-    pending_order = order_factory()
+def test_total_refund_rejects_when_paid_order_has_no_imp_id(mock_portone_req_cancel_payment, order_factory):
+    paid_order = order_factory(status="completed", imp_id=None)
     serializer = OrderTotalRefundSerializer(
-        instance=pending_order,
-        data={"id": str(pending_order.id)},
+        instance=paid_order,
+        data={"id": str(paid_order.id)},
         context={"check_totp": False},
     )
     assert serializer.is_valid() is False
@@ -57,7 +57,7 @@ def test_total_refund_rejects_when_order_has_no_imp_id(mock_portone_req_cancel_p
 
 
 @pytest.mark.django_db
-def test_total_refund_rejects_free_completed_order_without_portone_cancel(
+def test_total_refund_refunds_free_completed_order_without_portone_cancel(
     mock_portone_req_cancel_payment, order_factory
 ):
     order = order_factory(status="completed", product_price=0, imp_id=None)
@@ -67,11 +67,14 @@ def test_total_refund_rejects_free_completed_order_without_portone_cancel(
         context={"check_totp": False},
     )
 
-    assert serializer.is_valid() is False
-    assert errors_payload(serializer.errors) == {
-        "non_field_errors": [{"detail": NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST, "code": "invalid"}],
-    }
+    assert serializer.is_valid()
+    serializer.refund()
+
     mock_portone_req_cancel_payment.assert_not_called()
+    assert list(order.products.values_list("status", flat=True)) == [OrderProductRelation.OrderProductStatus.refunded]
+    assert PaymentHistory.objects.filter(
+        order=order, imp_id=None, status=PaymentHistoryStatus.refunded, price=0
+    ).exists()
 
 
 @pytest.mark.django_db
@@ -351,7 +354,7 @@ def test_partial_refund_rejects_when_refund_window_expired(mock_portone_req_canc
 
 
 @pytest.mark.django_db
-def test_partial_refund_rejects_free_completed_order_without_portone_cancel(
+def test_partial_refund_refunds_free_completed_opr_without_portone_cancel(
     mock_portone_req_cancel_payment, order_factory
 ):
     order = order_factory(status="completed", product_price=0, imp_id=None)
@@ -362,11 +365,45 @@ def test_partial_refund_rejects_free_completed_order_without_portone_cancel(
         context={"check_totp": False},
     )
 
-    assert serializer.is_valid() is False
-    assert errors_payload(serializer.errors) == {
-        "non_field_errors": [{"detail": NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE, "code": "invalid"}],
-    }
+    assert serializer.is_valid()
+    serializer.refund()
+
     mock_portone_req_cancel_payment.assert_not_called()
+    opr.refresh_from_db()
+    assert opr.status == OrderProductRelation.OrderProductStatus.refunded
+    assert PaymentHistory.objects.filter(
+        order=order, imp_id=None, status=PaymentHistoryStatus.refunded, price=0
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_partial_refund_of_free_opr_keeps_leftover_price_of_paid_order(
+    mock_portone_req_cancel_payment, ticket_product, order_factory
+):
+    # 유료 주문에 섞인 0원 상품만 부분 환불 — PG 취소 없이 남은 결제 금액은 그대로여야 한다.
+    completed_order = order_factory(status="completed")
+    free_opr = OrderProductRelation.objects.create(
+        order=completed_order,
+        product=ticket_product,
+        price=0,
+        donation_price=0,
+        status=OrderProductRelation.OrderProductStatus.paid,
+    )
+    serializer = OrderProductRefundSerializer(
+        instance=free_opr, data={"id": str(free_opr.id)}, context={"check_totp": False}
+    )
+
+    assert serializer.is_valid()
+    serializer.refund()
+
+    mock_portone_req_cancel_payment.assert_not_called()
+    free_opr.refresh_from_db()
+    assert free_opr.status == OrderProductRelation.OrderProductStatus.refunded
+    assert PaymentHistory.objects.filter(
+        order=completed_order,
+        status=PaymentHistoryStatus.partial_refunded,
+        price=completed_order.first_paid_price,
+    ).exists()
 
 
 @pytest.mark.django_db

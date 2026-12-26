@@ -8,9 +8,17 @@ from shop.payment_history.models import PaymentHistory, PaymentHistoryStatus
 
 
 @pytest.mark.django_db
-def test_opr_not_refundable_reason_when_order_has_no_imp_id(order_factory):
-    pending_order = order_factory()
-    opr = pending_order.products.first()
+def test_opr_not_refundable_reason_when_no_order(ticket_product):
+    opr = OrderProductRelation(product=ticket_product, price=ticket_product.price)
+    assert opr.not_refundable_reason == NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE
+
+
+@pytest.mark.django_db
+def test_opr_not_refundable_reason_when_paid_order_has_no_imp_id(order_factory):
+    # 유료 상품인데 PortOne ID 가 없으면(주문 불러오기 등) PG 취소를 걸 대상이 없다.
+    paid_order = order_factory(status="completed", imp_id=None)
+    opr = paid_order.products.first()
+    assert opr.price > 0
     assert opr.not_refundable_reason == NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE
 
 
@@ -49,8 +57,7 @@ def test_opr_not_refundable_reason_when_product_not_refundable(ticket_product, o
 
 
 @pytest.mark.django_db
-def test_opr_not_refundable_reason_when_price_is_zero(customer_user, ticket_product):
-    # paid OPR + price=0 + donation=0 → PRODUCT_PRICE_IS_ZERO.
+def test_opr_not_refundable_reason_is_none_when_price_is_zero(customer_user, ticket_product):
     order = Order.objects.create(user=customer_user, name="zero")
     opr = OrderProductRelation.objects.create(
         order=order,
@@ -60,16 +67,17 @@ def test_opr_not_refundable_reason_when_price_is_zero(customer_user, ticket_prod
         status=OrderProductRelation.OrderProductStatus.paid,
     )
     PaymentHistory.objects.create(order=order, imp_id="imp_z", status=PaymentHistoryStatus.completed, price=0)
-    assert opr.not_refundable_reason == NotRefundableErrorMessages.PRODUCT_PRICE_IS_ZERO
+    assert opr.not_refundable_reason is None
 
 
 @pytest.mark.django_db
-def test_free_completed_opr_without_imp_id_not_refundable(order_factory):
+def test_free_completed_opr_without_imp_id_is_refundable(order_factory):
+    # 무료 상품은 PG 결제가 없어 imp_id 도 없다 — 그래도 환불(상태 정리)은 가능해야 한다.
     order = order_factory(status="completed", product_price=0, imp_id=None)
     opr = order.products.get()
 
     assert opr.status == OrderProductRelation.OrderProductStatus.paid
-    assert opr.not_refundable_reason == NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE
+    assert opr.not_refundable_reason is None
 
 
 @pytest.mark.django_db

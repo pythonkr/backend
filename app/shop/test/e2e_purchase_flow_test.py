@@ -333,7 +333,7 @@ def test_cart_get_reflects_added_products_for_e2e_setup(customer_client, custome
                 "price": 25000,
                 "donation_price": 0,
                 # 카테고리 "티셔츠" — is_ticket=False → scancode_url None, certificate 발급 불가.
-                "not_refundable_reason": NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE,
+                "not_refundable_reason": NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE_STATUS,
                 "scancode_url": None,
                 "ticket_info": None,
                 "certificate_status": "not_issuable",
@@ -345,7 +345,7 @@ def test_cart_get_reflects_added_products_for_e2e_setup(customer_client, custome
         "current_paid_price": 0,
         "current_status": PaymentHistoryStatus.pending,
         "created_at": DateTimeField().to_representation(cart.created_at),
-        "not_fully_refundable_reason": NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST,
+        "not_fully_refundable_reason": NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE_STATUS,
         "customer_info": None,
         "merchant_uid": None,
     }

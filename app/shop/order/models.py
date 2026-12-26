@@ -301,13 +301,15 @@ class Order(PaymentPreparationMixin, ScanCodeMixin, BaseAbstractModel):
         주문 전체의 환불이 불가능한 사유를 반환합니다.
         만약 환불이 가능하다면 None을 반환합니다.
         환불이 불가능한 경우는 다음과 같습니다.
-        - 주문에 PortOne ID가 없는 경우 (보통 결제가 완료되지 않았거나 주문 불러오기로 생성한 주문인 경우입니다.)
+        - 환불 가능한 결제 상태가 아닌 경우
         - 이미 사용한 상품이 있는 경우
         - 환불할 상품이 없는 경우
-        - 환불할 금액이 없는 경우
-        - 환불할 금액이 음수인 경우
+        - 환불할 금액이 있는데 주문에 PortOne ID가 없는 경우
+          (보통 결제가 완료되지 않았거나 주문 불러오기로 생성한 주문인 경우입니다.)
         - 환불할 금액이 남은 결제 금액과 일치하지 않는 경우
         - 환불 가능한 일자를 지났거나 환불 불가(refundable_ends_at=null)인 상품이 있는 경우
+
+        환불할 금액이 0원인 주문(무료 주문)은 PG 결제 자체가 없으므로 PortOne ID 없이도 환불할 수 있습니다.
         """
         from shop.payment_history.models import REFUNDABLE_STATUSES
         from shop.product.models import Product
@@ -317,8 +319,6 @@ class Order(PaymentPreparationMixin, ScanCodeMixin, BaseAbstractModel):
             OrderProductRelation.OrderProductStatus.used,
         }
 
-        if not self.latest_imp_id:
-            return NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST
         if self.current_status not in REFUNDABLE_STATUSES:
             return NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE_STATUS
 
@@ -333,8 +333,8 @@ class Order(PaymentPreparationMixin, ScanCodeMixin, BaseAbstractModel):
             return NotRefundableErrorMessages.ORDER_REFUNDABLE_PRODUCT_NOT_FOUND
 
         expected_refund_price = sum(rel.price + rel.donation_price for rel in refund_target_product_relations)
-        if expected_refund_price == 0:
-            return NotRefundableErrorMessages.ORDER_REFUNDABLE_PRICE_NOT_FOUND
+        if expected_refund_price > 0 and not self.latest_imp_id:
+            return NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST
         if self.current_paid_price != expected_refund_price:
             return NotRefundableErrorMessages.ORDER_REFUND_TARGET_PRICE_IS_MISMATCH
 
@@ -434,30 +434,33 @@ class OrderProductRelation(ScanCodeMixin, IssuableMixin, BaseAbstractModel):
         상품 환불이 불가능한 사유를 반환합니다.
         만약 환불이 가능하다면 None을 반환합니다.
         환불이 불가능한 경우는 다음과 같습니다.
-        - 주문에 PortOne ID가 없는 경우 (보통 결제가 완료되지 않았거나 주문 불러오기로 생성한 주문인 경우입니다.)
+        - 주문이 없는 경우
+        - 환불 가능한 결제 상태가 아닌 경우
         - 이미 사용했거나 결제 전, 또는 환불된 상품인 경우
+        - 환불 금액이 있는데 주문에 PortOne ID가 없는 경우
+          (보통 결제가 완료되지 않았거나 주문 불러오기로 생성한 주문인 경우입니다.)
         - 환불 가능한 일자를 지났거나 환불 불가(refundable_ends_at=null)인 상품인 경우
-        - 환불 금액이 없는 경우
+
+        환불 금액이 0원인 상품(무료 상품)은 PG 결제 자체가 없으므로 PortOne ID 없이도 환불할 수 있습니다.
         """
         from shop.payment_history.models import REFUNDABLE_STATUSES
         from shop.product.models import Product
 
         order = typing.cast(Order | None, self.order)
-        if not (order and order.latest_imp_id):
+        if not order:
             return NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE
         if order.current_status not in REFUNDABLE_STATUSES:
             return NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE_STATUS
         if self.status != OrderProductRelation.OrderProductStatus.paid:
             return NotRefundableErrorMessages.PRODUCT_STATUS_IS_NOT_PAID
+        if (self.price + self.donation_price) > 0 and not order.latest_imp_id:
+            return NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE
 
         refundable_ends_at = typing.cast(Product, self.product).refundable_ends_at
         if refundable_ends_at is None:
             return NotRefundableErrorMessages.PRODUCT_IS_NOT_REFUNDABLE
         if refundable_ends_at < now_aware():
             return NotRefundableErrorMessages.PRODUCT_REFUND_TIME_EXPIRED
-
-        if (self.price + self.donation_price) == 0:
-            return NotRefundableErrorMessages.PRODUCT_PRICE_IS_ZERO
 
         return None
 

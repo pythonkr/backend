@@ -275,19 +275,18 @@ def test_destroy_order_rejects_other_users_order(other_client, mock_portone_req_
 
 
 @pytest.mark.django_db
-def test_destroy_order_rejects_free_completed_order_without_portone_cancel(
+def test_destroy_free_completed_order_refunds_without_portone_cancel(
     customer_client, mock_portone_req_cancel_payment, order_factory
 ):
     completed_order = order_factory(status="completed", product_price=0, imp_id=None)
 
     response = OrdersApi(http_client=customer_client).delete(completed_order.id)
 
-    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert response.status_code == HTTP_204_NO_CONTENT
     completed_order.refresh_from_db()
     assert list(completed_order.products.values_list("status", flat=True)) == [
-        OrderProductRelation.OrderProductStatus.paid
+        OrderProductRelation.OrderProductStatus.refunded
     ]
-    assert completed_order.payment_histories.count() == 1
     mock_portone_req_cancel_payment.assert_not_called()
 
 
