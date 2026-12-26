@@ -4,6 +4,8 @@ import pytest
 from allauth.account.models import EmailAddress
 from core.util.testutil import assert_matches_openapi
 from django.urls import reverse
+from event.presentation.models import Presentation, PresentationBookmark
+from model_bakery import baker
 from rest_framework.test import APIClient
 from shop.order.models import Order
 from user.models import UserExt
@@ -222,3 +224,21 @@ def test_json_schema_exposes_source_and_target(api_client):
     assert response.status_code == http.HTTPStatus.OK
     props = response.json()["schema"]["properties"]
     assert "source" in props and "target" in props
+
+
+@pytest.mark.django_db
+def test_preview_lists_rows_that_stay_on_source(api_client, source_user, target_user):
+    presentation = baker.make(Presentation)
+    bookmark = PresentationBookmark.objects.create(user=source_user, presentation=presentation)
+    PresentationBookmark.objects.create(user=target_user, presentation=presentation)
+
+    body = api_client.post(reverse(PREVIEW), {"source": source_user.id, "target": target_user.id}, format="json").json()
+
+    assert body["skipped_objects"] == [
+        {
+            "target_type_app": "presentation",
+            "target_type_resource": "presentationbookmark",
+            "target_id": str(bookmark.id),
+            "field_names": ["user"],
+        }
+    ]

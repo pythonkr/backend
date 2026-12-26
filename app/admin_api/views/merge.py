@@ -1,5 +1,9 @@
 from admin_api.filtersets.merge import UserMergeAdminFilterSet
-from admin_api.serializers.merge import UserMergeHistoryAdminSerializer, UserMergeHistoryListAdminSerializer
+from admin_api.serializers.merge import (
+    UserMergeHistoryAdminSerializer,
+    UserMergeHistoryListAdminSerializer,
+    UserMergePreviewAdminSerializer,
+)
 from core.authz import IsSuperUser
 from core.const.tag import OpenAPITag
 from core.pagination import AdminPagination
@@ -55,11 +59,11 @@ class UserMergeAdminViewSet(
     @extend_schema(
         tags=[OpenAPITag.ADMIN_USER],
         request=UserMergeHistoryAdminSerializer,
-        responses={status.HTTP_200_OK: UserMergeHistoryAdminSerializer},
+        responses={status.HTTP_200_OK: UserMergePreviewAdminSerializer},
     )
     @decorators.action(detail=False, methods=["POST"], url_path="preview")
     def preview(self, request: request.Request, *args: tuple, **kwargs: dict) -> response.Response:
-        serializer = self.get_serializer(data=request.data)
+        serializer = UserMergePreviewAdminSerializer(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
 
         with atomic():

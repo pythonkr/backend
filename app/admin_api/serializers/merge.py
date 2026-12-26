@@ -5,6 +5,7 @@ from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from core.serializer.pk_related_serializer_field import PrimaryKeyRelatedSerializerField
 from django.db.transaction import atomic
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from user.models import UserExt
 from user.models.merge import MergeError, UserMergeHistory, UserMergeObject
@@ -62,3 +63,30 @@ class UserMergeHistoryAdminSerializer(UserMergeHistoryListAdminSerializer):
 
     class Meta(UserMergeHistoryListAdminSerializer.Meta):
         fields = UserMergeHistoryListAdminSerializer.Meta.fields + ("merged_objects",)
+
+
+class UserMergePreviewAdminSerializer(UserMergeHistoryAdminSerializer):
+    class SkippedObjectSerializer(serializers.Serializer):
+        target_type_app = serializers.CharField()
+        target_type_resource = serializers.CharField()
+        target_id = serializers.CharField()
+        field_names = serializers.ListField(child=serializers.CharField())
+
+    skipped_objects = serializers.SerializerMethodField(
+        help_text="대상 계정에 같은 데이터가 있어 옮기지 않고 원래 계정에 남는 행"
+    )
+
+    class Meta(UserMergeHistoryAdminSerializer.Meta):
+        fields = UserMergeHistoryAdminSerializer.Meta.fields + ("skipped_objects",)
+
+    @extend_schema_field(SkippedObjectSerializer(many=True))
+    def get_skipped_objects(self, obj: UserMergeHistory) -> list[dict]:
+        return [
+            {
+                "target_type_app": row._meta.app_label,
+                "target_type_resource": row._meta.model_name,
+                "target_id": str(row.pk),
+                "field_names": field_names,
+            }
+            for row, field_names in obj.skipped_rows.values()
+        ]

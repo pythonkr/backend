@@ -84,6 +84,11 @@ class UserMergeHistory(BaseAbstractModel):
         if EmailAddress.objects.filter(user=source, verified=False).exists():
             raise MergeError("source_unverified_email")
 
+    @cached_property
+    def skipped_rows(self) -> dict[object, tuple[Model, list[str]]]:
+        """대상 계정에 같은 데이터가 있어 옮기지 않고 원래 계정에 남기는 행. merge() 중에 채워진다."""
+        return {}
+
     def _create_merge_objects(
         self, model: type[Model], fields: Iterable[ForeignKey]
     ) -> Generator[UserMergeObject, None, None]:
@@ -115,6 +120,8 @@ class UserMergeHistory(BaseAbstractModel):
                         break
                 if movable:
                     aggregated.setdefault(row.pk, (row, []))[1].append(field.name)
+                else:
+                    self.skipped_rows.setdefault(row.pk, (row, []))[1].append(field.name)
 
         for row, names in aggregated.values():
             yield UserMergeObject(history=self, target_object=row, field_names=names)
