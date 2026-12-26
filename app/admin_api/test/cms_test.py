@@ -293,6 +293,30 @@ def test_destroy_last_domain_group_rejected(api_client, domain_group):
     assert domain_group.deleted_at is None
 
 
+@pytest.mark.django_db
+def test_destroy_sitemap_with_children_rejected_until_children_are_gone(api_client, superuser, domain_group):
+    parent = Sitemap.objects.create(
+        name="parent", domain_group=domain_group, route_code="p", created_by=superuser, updated_by=superuser
+    )
+    child = Sitemap.objects.create(
+        name="child",
+        domain_group=domain_group,
+        route_code="c",
+        parent_sitemap=parent,
+        created_by=superuser,
+        updated_by=superuser,
+    )
+    url = reverse("v1:admin-sitemap-detail", kwargs={"pk": parent.id})
+
+    response = api_client.delete(url)
+    assert response.status_code == http.HTTPStatus.BAD_REQUEST
+    parent.refresh_from_db()
+    assert parent.deleted_at is None
+
+    child.delete()
+    assert api_client.delete(url).status_code == http.HTTPStatus.NO_CONTENT
+
+
 # ---- Sitemap admin serializer exposes domain_group --------------------------
 
 

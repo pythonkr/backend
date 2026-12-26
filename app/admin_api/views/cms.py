@@ -72,6 +72,14 @@ class SitemapAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewS
     queryset = Sitemap.objects.filter_active().select_related_with_user("domain_group", *Sitemap.choices_select_related)
     filterset_fields = ["domain_group"]
 
+    def perform_destroy(self, instance: Sitemap) -> None:
+        # 삭제는 soft delete 라 하위 메뉴가 지워진 부모를 계속 가리키게 된다.
+        if instance.children.filter_active().exists():
+            raise exceptions.ValidationError(
+                "하위 메뉴가 있어 삭제할 수 없습니다. 하위 메뉴를 먼저 옮기거나 삭제해주세요."
+            )
+        super().perform_destroy(instance)
+
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_CMS]) for m in ADMIN_METHODS})
 class PageAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
