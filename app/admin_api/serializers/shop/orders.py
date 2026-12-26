@@ -362,9 +362,11 @@ class OrderProductSendNotificationSerializer(OrderSendNotificationSerializer):
 
 
 class OrderProductRelationTagAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
+    assigned_count = serializers.IntegerField(read_only=True, default=0, help_text="이 태그가 붙은 주문 상품 수")
+
     class Meta:
         model = OrderProductRelationTag
-        fields = COMMON_ADMIN_FIELDS + ("code", "name", "priority")
+        fields = COMMON_ADMIN_FIELDS + ("code", "name", "priority", "assigned_count")
 
 
 class OrderProductRelationTagAssignResultSerializer(serializers.Serializer):

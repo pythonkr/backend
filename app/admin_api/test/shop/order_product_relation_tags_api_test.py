@@ -130,3 +130,22 @@ def test_assign_rejects_blank_filter_value(api_client, speaker_tag, order_factor
 
     assert response.status_code == HTTP_400_BAD_REQUEST
     assert speaker_tag.order_product_relations.count() == 0
+
+
+@pytest.mark.django_db
+def test_assign_dry_run_counts_targets_without_changing(api_client, speaker_tag, order_factory):
+    order = order_factory(status="completed")
+
+    response = api_client.post(f"{_assign_url(speaker_tag.id)}?order_id={order.id}&dry_run=true")
+
+    assert response.json() == {"affected": 1}
+    assert not order.products.get().tags.exists()
+
+
+@pytest.mark.django_db
+def test_tag_list_shows_how_many_order_products_have_the_tag(api_client, speaker_tag, order_factory):
+    speaker_tag.order_product_relations.add(order_factory(status="completed").products.get())
+
+    [row] = api_client.get(LIST_URL).json()["results"]
+
+    assert row["assigned_count"] == 1

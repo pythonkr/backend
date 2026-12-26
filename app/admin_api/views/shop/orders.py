@@ -52,8 +52,11 @@ _TAGGABLE_ORDER_PRODUCT_QS = OrderProductRelationAdminFilterSet.annotate(
 )
 
 _OPR_FILTER_PARAMETERS = [
-    OpenApiParameter(name=name, type=OpenApiTypes.STR, location=OpenApiParameter.QUERY)
-    for name in OrderProductRelationAdminFilterSet.Meta.fields
+    *(
+        OpenApiParameter(name=name, type=OpenApiTypes.STR, location=OpenApiParameter.QUERY)
+        for name in OrderProductRelationAdminFilterSet.Meta.fields
+    ),
+    OpenApiParameter(name="dry_run", type=OpenApiTypes.BOOL, description="true 면 바꾸지 않고 대상 건수만 돌려준다"),
 ]
 
 # `Order.payment_histories` 용 prefetch — 최신순.
@@ -265,7 +268,19 @@ class OrderProductRelationTagAdminViewSet(JsonSchemaMixin, SelectablesMixin, vie
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = OrderProductRelationTagAdminSerializer
     permission_classes = [IsSuperUser]
-    queryset = OrderProductRelationTag.objects.filter_active().select_related_with_user()
+    queryset = (
+        OrderProductRelationTag.objects.filter_active()
+        .select_related_with_user()
+        .annotate(
+            assigned_count=models.Count(
+                "order_product_relations", filter=models.Q(order_product_relations__deleted_at__isnull=True)
+            )
+        )
+    )
+
+    @staticmethod
+    def _is_dry_run(req: request.Request) -> bool:
+        return req.query_params.get("dry_run", "").lower() in ("true", "1")
 
     def _target_order_product_ids(self, req: request.Request) -> list:
         # 빈 값은 django-filter 가 무시하므로 `?id=` 같은 요청이 전체 태깅으로 이어지지 않도록 값까지 확인한다.
@@ -289,7 +304,8 @@ class OrderProductRelationTagAdminViewSet(JsonSchemaMixin, SelectablesMixin, vie
     @action(detail=True, methods=["post"])
     def assign(self, request: request.Request, pk: str | None = None) -> response.Response:
         target_ids = self._target_order_product_ids(request)
-        self.get_object().order_product_relations.add(*target_ids)
+        if not self._is_dry_run(request):
+            self.get_object().order_product_relations.add(*target_ids)
         return response.Response({"affected": len(target_ids)})
 
     @extend_schema(
@@ -302,5 +318,6 @@ class OrderProductRelationTagAdminViewSet(JsonSchemaMixin, SelectablesMixin, vie
     @action(detail=True, methods=["post"])
     def unassign(self, request: request.Request, pk: str | None = None) -> response.Response:
         target_ids = self._target_order_product_ids(request)
-        self.get_object().order_product_relations.remove(*target_ids)
+        if not self._is_dry_run(request):
+            self.get_object().order_product_relations.remove(*target_ids)
         return response.Response({"affected": len(target_ids)})
