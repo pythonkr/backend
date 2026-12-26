@@ -11,7 +11,7 @@ from rest_framework.status import (
     HTTP_403_FORBIDDEN,
 )
 from shop.conftest import FAR_FUTURE, FAR_PAST
-from shop.order.models import OrderProductOptionRelation
+from shop.order.models import OrderProductOptionRelation, OrderProductRelation
 from shop.product.models import Category, CategoryGroup, Option, OptionGroup, Product, Tag
 
 PRODUCT_SELECTABLES_URL = reverse("v1:admin-shop-product-list") + "selectables/"
@@ -587,6 +587,32 @@ def test_admin_option_update_allows_stock_equal_to_sold_count(api_client, option
     sold_option.refresh_from_db()
     assert sold_option.stock == 2
     assert sold_option.leftover_stock == 0
+
+
+@pytest.mark.django_db
+def test_admin_option_update_allows_negative_stock_to_close_a_sold_option(api_client, option_group, sold_option):
+    # 판매 수와 같은 값으로 마감하면 환불 시 다시 팔린다 — 음수는 환불과 무관하게 계속 품절이다.
+    response = OptionGroupsAdminApi(http_client=api_client).update(
+        option_group.id, _option_payload(sold_option, stock=-1)
+    )
+
+    assert response.status_code == HTTP_200_OK
+    sold_option.refresh_from_db()
+    OrderProductRelation.objects.filter(options__product_option=sold_option).update(
+        status=OrderProductRelation.OrderProductStatus.refunded
+    )
+    assert Option.objects.get(pk=sold_option.pk).leftover_stock < 0
+
+
+@pytest.mark.django_db
+def test_option_group_stays_available_when_only_some_options_are_closed(option_group, sold_option):
+    option_group.min_quantity_per_product = 1
+    option_group.save(update_fields=["min_quantity_per_product"])
+    sold_option.stock = -1
+    sold_option.save(update_fields=["stock"])
+    option_group.options.create(name="L", stock=3)
+
+    assert OptionGroup.objects.get(pk=option_group.pk).is_group_stock_available()
 
 
 @pytest.mark.django_db

@@ -137,14 +137,15 @@ class OptionGroupAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, N
             list_serializer_class = InstanceListSerializer
 
         def validate_stock(self, stock: int) -> int:
-            # stock=0 은 "무제한" sentinel, 판매 이력이 없는 옵션의 음수는 품절 처리 관용구라 둘 다 허용.
-            # 판매분보다 작은 값만 거절 — leftover_stock 이 음수가 되는 유일한 입력 경로다.
-            if self.instance is None or stock == 0:
+            # 0 은 무제한, 음수는 환불이 생겨도 다시 팔리지 않는 품절 처리라 둘 다 허용 (상품 재고와 같은 규칙).
+            # 판매분보다 작은 양수만 거절 — 남은 재고가 음수가 되는 실수 입력이다.
+            if self.instance is None or stock <= 0:
                 return stock
             sold_count: int = self.instance.sold_count
             if sold_count and stock < sold_count:
                 raise serializers.ValidationError(
-                    f"이미 {sold_count}개가 판매된 옵션입니다. 재고는 {sold_count} 이상이거나 0(무제한)이어야 합니다."
+                    f"이미 {sold_count}개가 판매된 옵션입니다. "
+                    f"재고는 {sold_count} 이상, 0(무제한), 또는 음수(품절)여야 합니다."
                 )
             return stock
 

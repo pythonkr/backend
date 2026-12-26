@@ -424,7 +424,8 @@ class OptionGroup(BaseAbstractModel):
 
         # 모든 옵션의 재고를 합쳐서 해당 옵션 그룹의 최소 구매 수량과 비교했을 시,
         # 최소 구매 수량보다 크거나 같으면 재고가 충분하다고 판단합니다.
-        return self.min_quantity_per_product <= sum(option.leftover_stock for option in active_options)
+        # 품절 처리한 옵션의 음수 재고가 다른 옵션의 재고를 깎지 않게 0 으로 센다.
+        return self.min_quantity_per_product <= sum(max(option.leftover_stock, 0) for option in active_options)
 
 
 class Option(BaseAbstractModel):
