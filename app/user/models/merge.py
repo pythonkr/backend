@@ -69,7 +69,7 @@ class UserMergeHistory(BaseAbstractModel):
     reverted_at = DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
-        return f"UserMerge {self.source_id}→{self.target_id}"
+        return f"계정 병합 {self.source.username} → {self.target.username}"
 
     @property
     def is_self_merge(self) -> bool:

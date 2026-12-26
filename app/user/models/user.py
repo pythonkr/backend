@@ -88,7 +88,7 @@ class UserExt(ScanCodeMixin, AbstractUser):
         indexes = [models.Index(fields=["unique_id"], name="userext_unique_id_idx")]
 
     def __str__(self):
-        return f"[User] {self.nickname} <{self.email}>"
+        return f"[User] {self.nickname or self.username} <{self.email}>"
 
     def get_choice_meta(self) -> dict:
         return {
