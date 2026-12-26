@@ -16,7 +16,6 @@ from admin_api.serializers.notification import (
     NHNCloudSMSNotificationTemplateListAdminSerializer,
     NotificationHistoryRetryRequestAdminSerializer,
     NotificationTemplateRenderRequestAdminSerializer,
-    is_auto_send_template,
 )
 from core.authz import IsSuperUser
 from core.const.tag import OpenAPITag
@@ -25,6 +24,7 @@ from core.pagination import AdminPagination
 from core.viewset.json_schema_viewset import JsonSchemaMixin
 from core.viewset.selectables_viewset import SelectablesMixin
 from drf_spectacular.utils import extend_schema, extend_schema_view
+from notification.channels import is_auto_send_template
 from notification.models import (
     EmailNotificationHistory,
     EmailNotificationTemplate,

@@ -7,7 +7,7 @@ from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from django.template import TemplateSyntaxError
 from drf_spectacular.utils import extend_schema_field
-from notification.channels import NotificationChannel
+from notification.channels import NotificationChannel, is_auto_send_template
 from notification.failures import FailureCategory, classify_failure
 from notification.models import (
     EmailNotificationHistory,
@@ -37,10 +37,6 @@ def require_own_contact(channel: NotificationChannel, user: object, field: str) 
     if channel is NotificationChannel.EMAIL:
         raise serializers.ValidationError({field: ["계정에 이메일이 없어 시험 발송을 받을 수 없습니다."]})
     raise serializers.ValidationError({field: ["계정에 휴대폰 번호를 먼저 등록해 주세요."]})
-
-
-def is_auto_send_template(template: NotificationTemplateBase) -> bool:
-    return template.code in NotificationChannel.from_template_class(type(template)).auto_send_template_codes
 
 
 def _validate_template_data(value: str, template_class: type[NotificationTemplateBase]) -> str:
