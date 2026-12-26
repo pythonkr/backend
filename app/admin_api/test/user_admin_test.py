@@ -1,6 +1,7 @@
 import http
 
 import pytest
+from allauth.account.models import EmailAddress
 from django.urls import reverse
 from user.models import UserExt
 from user.models.mcp_token import McpToken
@@ -85,3 +86,14 @@ def test_mcp_token_without_name_still_reads_as_a_token(api_client, superuser):
 
     token = McpToken.objects.get(user=superuser)
     assert str(token) == f"이름 없는 토큰 {str(token.id)[:8]} ({superuser.username})"
+
+
+@pytest.mark.django_db
+def test_admin_user_email_filter_finds_secondary_addresses(api_client):
+    owner = UserExt.objects.create_user(username="owner", email="main@example.com", password="x")  # nosec: B106
+    EmailAddress.objects.create(user=owner, email="alt@example.com", verified=True)
+    UserExt.objects.create_user(username="other", email="other@example.com", password="x")  # nosec: B106
+
+    rows = api_client.get(reverse("v1:admin-user-list"), {"email": "alt@"}).json()["results"]
+
+    assert [r["username"] for r in rows] == ["owner"]
