@@ -21,9 +21,14 @@ from notification.models.base import NotificationStatus, slack_logger
 )
 def send_notification_to_recipient(model_label: str, sent_to_id: str, force: bool = False) -> None:
     sent_to_class = apps.get_model(model_label)
-    sent_to = sent_to_class.objects.select_related("history").get(pk=sent_to_id)
-    if not force and sent_to.status not in (NotificationStatus.CREATED, NotificationStatus.FAILED):
+    # 상태 확인과 SENDING 전환을 한 번에 해야 같은 건을 받은 두 워커가 모두 보내지 않는다.
+    # force 는 배포 전에 큐에 들어간 작업용이다 — 이제 재시도는 상태를 대기로 돌려 보낸다.
+    claimable = sent_to_class.objects.filter(pk=sent_to_id)
+    if not force and not claimable.filter(status__in=(NotificationStatus.CREATED, NotificationStatus.FAILED)).update(
+        status=NotificationStatus.SENDING
+    ):
         return
+    sent_to = sent_to_class.objects.select_related("history").get(pk=sent_to_id)
 
     try:
         sent_to.send()

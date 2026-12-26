@@ -220,23 +220,24 @@ class NotificationHistoryBase(BaseAbstractModel):
             counts = dict(self.sent_to_list.values("status").annotate(n=models.Count("*")).values_list("status", "n"))
         return {status.value.lower(): counts.get(status.value, 0) for status in NotificationStatus}
 
-    @transaction.atomic
-    def _dispatch(self, sent_to_qs: "models.QuerySet[NotificationHistorySentToBase]", *, force: bool = False) -> None:
+    def _dispatch(self, ids: list[Any]) -> None:
         from notification.tasks import send_notification_to_recipient
 
-        if not (ids := list(sent_to_qs.values_list("id", flat=True))):
-            return
         label = type(self).sent_to_class._meta.label_lower
-        transaction.on_commit(lambda: [send_notification_to_recipient.delay(label, sid, force=force) for sid in ids])
+        transaction.on_commit(lambda: [send_notification_to_recipient.delay(label, sid) for sid in ids])
 
     def send(self) -> None:
-        self._dispatch(self.sent_to_list.all())
+        self._dispatch(list(self.sent_to_list.values_list("id", flat=True)))
 
+    @transaction.atomic
     def retry(self, statuses: list[NotificationStatus], sent_to_id: str | None = None) -> None:
-        qs = self.sent_to_list.filter(status__in=statuses)
+        # 대기 상태로 먼저 돌려 둬야 처리되기 전에 다시 눌러도 같은 건이 또 잡히지 않는다.
+        qs = self.sent_to_list.select_for_update().filter(status__in=statuses)
         if sent_to_id is not None:
             qs = qs.filter(pk=sent_to_id)
-        self._dispatch(qs, force=True)
+        if ids := list(qs.values_list("id", flat=True)):
+            type(self).sent_to_class.objects.filter(pk__in=ids).update(status=NotificationStatus.CREATED)
+            self._dispatch(ids)
 
 
 class NotificationHistorySentToBase(BaseAbstractModel):

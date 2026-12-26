@@ -4,6 +4,7 @@ from unittest.mock import patch
 import pytest
 from notification.models import EmailNotificationHistory, EmailNotificationHistorySentTo, EmailNotificationTemplate
 from notification.models.base import NotificationStatus
+from notification.tasks import send_notification_to_recipient
 from user.models import UserExt
 
 
@@ -304,3 +305,34 @@ def test_create_for_recipients_populates_sent_to_audit_fields(email_template, sy
     for sent_to in history.sent_to_list.all():
         assert sent_to.created_by_id == system_user.id
         assert sent_to.updated_by_id == system_user.id
+
+
+@pytest.mark.django_db
+def test_history_retry_marks_rows_waiting_so_a_second_retry_sends_nothing(
+    email_template, django_capture_on_commit_callbacks
+):
+    history = _create_history(email_template)
+    history.sent_to_list.update(status=NotificationStatus.FAILED)
+
+    with patch("notification.tasks.send_notification_to_recipient.delay") as delay:
+        with django_capture_on_commit_callbacks(execute=True):
+            history.retry(statuses=[NotificationStatus.FAILED])
+            history.retry(statuses=[NotificationStatus.FAILED])
+
+    assert delay.call_count == 1
+    assert history.sent_to_list.get().status == NotificationStatus.CREATED
+
+
+@pytest.mark.django_db
+def test_retried_task_skips_row_sent_in_the_meantime(email_template, django_capture_on_commit_callbacks):
+    history = _create_history(email_template)
+    history.sent_to_list.update(status=NotificationStatus.FAILED)
+    with patch("notification.tasks.send_notification_to_recipient.delay") as delay:
+        with django_capture_on_commit_callbacks(execute=True):
+            history.retry(statuses=[NotificationStatus.FAILED])
+    history.sent_to_list.update(status=NotificationStatus.SENT)
+
+    with patch.object(EmailNotificationHistory, "client") as mock_client:
+        send_notification_to_recipient(*delay.call_args.args, **delay.call_args.kwargs)
+
+    mock_client.send_message.assert_not_called()
