@@ -94,7 +94,8 @@ class NHNCloudKakaoAlimTalkNotificationTemplateAdminViewSet(_NotiTemplateAdminAc
     )
 
     def get_queryset(self):
-        if self.action in TEMPLATE_READ_METHODS:
+        # 미리보기는 저장된 템플릿으로 충분하다 — 변수를 고칠 때마다 NHN 을 부르지 않는다.
+        if self.action in ("list", "retrieve"):
             NHNCloudKakaoAlimTalkNotificationTemplate.objects.sync_with_nhn_cloud()
         return super().get_queryset()
 

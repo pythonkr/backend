@@ -228,7 +228,7 @@ def test_render_preview_fills_missing_variables_with_random_placeholder(api_clie
 
 
 @pytest.mark.django_db
-def test_render_preview_works_for_kakao_template(api_client, kakao_template, mock_kakao_sync):
+def test_render_preview_works_for_kakao_template_without_sync(api_client, kakao_template, mock_kakao_sync):
     response = api_client.post(
         reverse("v1:admin-notification-kakao-template-render-preview", kwargs={"pk": kakao_template.id}),
         data={"context": {"name": "길동"}},
@@ -236,7 +236,8 @@ def test_render_preview_works_for_kakao_template(api_client, kakao_template, moc
     )
     assert response.status_code == http.HTTPStatus.OK
     assert "길동" in response.content.decode()
-    assert mock_kakao_sync.called
+    # 미리보기마다 NHN 을 부르면 변수 입력 한 번에 외부 요청이 여러 번 나간다.
+    assert not mock_kakao_sync.called
 
 
 # ---- Kakao 읽기 전용 ---------------------------------------------------------
