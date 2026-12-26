@@ -5,14 +5,14 @@ from hashlib import sha256
 from json import dumps as json_dumps
 from typing import Any
 
-from admin_api.serializers.notification import HISTORY_ADMIN_SERIALIZER_BY_CHANNEL, OWN_CONTACT_MISSING_MESSAGE
+from admin_api.serializers.notification import HISTORY_ADMIN_SERIALIZER_BY_CHANNEL, require_own_contact
 from core.const.serializer import COMMON_ADMIN_FIELDS
 from core.exception_handler import ConflictError
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from django.core.serializers.json import DjangoJSONEncoder
 from notification.channels import NotificationChannel
-from notification.recipients import RecipientRow, ResolvedRecipients, SkipCode, get_own_contact, resolve_recipients
+from notification.recipients import RecipientRow, ResolvedRecipients, SkipCode, resolve_recipients
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 from rest_framework.settings import api_settings
@@ -350,8 +350,7 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
             raise serializers.ValidationError(self.empty_recipients_message)
         channel: NotificationChannel = self.validated_data["channel"]
         if is_test := self.validated_data["test_send"]:
-            if not (own := get_own_contact(channel, self.context["request"].user)):
-                raise serializers.ValidationError({"test_send": OWN_CONTACT_MISSING_MESSAGE[channel]})
+            own = require_own_contact(channel, self.context["request"].user, "test_send")
             rows = [replace(rows[0], recipient=own, dedupe_key="")]
         elif self.validated_data.get("preview_token", self._preview_token) != self._preview_token:
             raise ConflictError("미리보기 이후 발송 대상이나 내용이 바뀌었습니다. 다시 미리보기해 주세요.")
