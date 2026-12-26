@@ -302,6 +302,8 @@ ORDER_FILTER_SAMPLES = {
     ),
     "price_min": "0",
     "price_max": "1",
+    "id_prefix": "0000",
+    "search": "a",
 }
 
 

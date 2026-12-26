@@ -10,6 +10,7 @@ from admin_api.test.helpers import OrdersAdminApi
 from admin_api.views.shop.orders import OrderAdminViewSet
 from freezegun import freeze_time
 from model_bakery import baker
+from rest_framework import serializers
 from rest_framework.fields import DateTimeField
 from rest_framework.status import (
     HTTP_200_OK,
@@ -148,12 +149,13 @@ def test_admin_list_filters_by_active_opr_event(api_client, ticket_product, non_
 
 
 @pytest.mark.django_db
-def test_admin_list_omits_nested_detail_and_customer_info(api_client, order_factory):
+def test_admin_list_omits_nested_detail_and_keeps_only_customer_summary(api_client, order_factory):
     order = order_factory(status="completed")
     response = OrdersAdminApi(http_client=api_client).list()
     assert response.status_code == HTTP_200_OK
     [row] = [r for r in response.json()["results"] if r["id"] == str(order.id)]
-    assert not {"products", "payment_histories", "customer_info", "first_paid_price"} & set(row)
+    assert not {"products", "payment_histories", "first_paid_price"} & set(row)
+    assert set(row["customer_info"]) == {"name", "email"}
     assert row["user"]["email"] == order.user.email
 
 
@@ -658,3 +660,49 @@ def test_admin_list_filters_by_user_id(api_client, customer_user, other_user, ti
         "previous": None,
         "results": [_expected_list_row(completed_order.id)],
     }
+
+
+@pytest.mark.django_db
+def test_admin_order_list_shows_customer_name_and_email(api_client, order_factory):
+    order = order_factory(status="completed")
+
+    [row] = OrdersAdminApi(http_client=api_client).list().json()["results"]
+
+    assert row["id"] == str(order.id)
+    assert row["customer_info"] == {"name": "홍길동", "email": "customer@example.com"}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("field", ["id_prefix", "search"])
+def test_admin_order_list_finds_order_by_id_prefix(api_client, order_factory, field):
+    order, other = order_factory(status="completed"), order_factory(status="completed")
+
+    response = OrdersAdminApi(http_client=api_client).list({field: str(order.id)[:8].upper()})
+
+    assert [row["id"] for row in response.json()["results"]] == [str(order.id)]
+    assert str(other.id) != str(order.id)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("term", ["홍길", "customer@"])
+def test_admin_order_search_matches_name_and_email(api_client, order_factory, term):
+    order = order_factory(status="completed")
+    CustomerInfo.objects.filter(order=order_factory(status="completed")).update(
+        name="김철수", email="other@example.com"
+    )
+
+    response = OrdersAdminApi(http_client=api_client).list({"search": term})
+
+    assert [row["id"] for row in response.json()["results"]] == [str(order.id)]
+
+
+@pytest.mark.django_db
+def test_admin_order_detail_shows_refund_deadline_per_product(api_client, order_factory):
+    order = order_factory(status="completed")
+
+    body = OrdersAdminApi(http_client=api_client).retrieve(order.id).json()
+
+    product = order.products.get().product
+    assert body["products"][0]["product"]["refundable_ends_at"] == serializers.DateTimeField().to_representation(
+        product.refundable_ends_at
+    )

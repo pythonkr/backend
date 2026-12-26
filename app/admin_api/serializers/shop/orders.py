@@ -55,7 +55,7 @@ class OrderAdminSerializer(
         class SimpleProductSerializer(serializers.ModelSerializer):
             class Meta:
                 model = Product
-                read_only_fields = fields = ("id", "name_ko", "name_en", "price")
+                read_only_fields = fields = ("id", "name_ko", "name_en", "price", "refundable_ends_at")
 
         class SimpleOrderProductOptionRelationSerializer(serializers.ModelSerializer):
             option_group_name_ko = serializers.CharField(source="product_option_group.name_ko", read_only=True)
@@ -138,7 +138,13 @@ class OrderAdminSerializer(
 
 
 class OrderListAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
+    class CustomerSummarySerializer(serializers.ModelSerializer):
+        class Meta:
+            model = CustomerInfo
+            fields = read_only_fields = ("name", "email")
+
     user = OrderAdminSerializer.SimpleUserSerializer(read_only=True)
+    customer_info = CustomerSummarySerializer(read_only=True, allow_null=True)
     current_paid_price = serializers.IntegerField(read_only=True)
     current_status = serializers.CharField(read_only=True)
     first_paid_at = serializers.DateTimeField(read_only=True)
@@ -150,6 +156,7 @@ class OrderListAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, ser
             "name_ko",
             "name_en",
             "user",
+            "customer_info",
             "current_paid_price",
             "current_status",
             "first_paid_at",

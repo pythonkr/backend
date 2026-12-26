@@ -1,5 +1,6 @@
 from core.filter.multi_field import MultiFieldOrCharInFilter
-from django.db.models import Exists, OuterRef, QuerySet, Subquery
+from django.db.models import CharField, Exists, OuterRef, Q, QuerySet, Subquery
+from django.db.models.functions import Cast
 from django_filters import rest_framework as filters
 from shop.order.models import Order, OrderProductRelation
 from shop.payment_history.models import PaymentHistory
@@ -49,6 +50,35 @@ class OrderAdminFilterSet(filters.FilterSet):
     price_min = filters.NumberFilter(field_name="latest_price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="latest_price", lookup_expr="lte")
 
+    id_prefix = filters.CharFilter(method="filter_by_id_prefix", help_text="주문 ID 앞부분 (예: 화면에 보이는 8자리)")
+    search = filters.CharFilter(method="filter_by_search", help_text="이름·이메일·주문 ID 앞부분 중 하나라도 맞으면")
+
+    _SEARCH_FIELDS = (
+        "user__nickname_ko",
+        "user__nickname_en",
+        "user__username",
+        "user__email",
+        "customer_info__name",
+        "customer_info__email",
+    )
+
+    @staticmethod
+    def _with_id_text(qs: QuerySet[Order]) -> QuerySet[Order]:
+        return qs.annotate(id_text=Cast("id", CharField()))
+
+    def filter_by_id_prefix(self, qs: QuerySet[Order], name: str, value: str) -> QuerySet[Order]:
+        if not (prefix := value.strip().lower()):
+            return qs
+        return self._with_id_text(qs).filter(id_text__startswith=prefix)
+
+    def filter_by_search(self, qs: QuerySet[Order], name: str, value: str) -> QuerySet[Order]:
+        if not (term := value.strip()):
+            return qs
+        q = Q(id_text__startswith=term.lower())
+        for field in self._SEARCH_FIELDS:
+            q |= Q(**{f"{field}__icontains": term})
+        return self._with_id_text(qs).filter(q)
+
     @staticmethod
     def annotate(queryset: QuerySet[Order]) -> QuerySet[Order]:
         return queryset.annotate(
@@ -96,4 +126,6 @@ class OrderAdminFilterSet(filters.FilterSet):
             "event_id",
             "price_min",
             "price_max",
+            "id_prefix",
+            "search",
         ]
