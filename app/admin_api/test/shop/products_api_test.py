@@ -679,3 +679,14 @@ def test_admin_tag_delete_rejected_while_attached_to_products(api_client, tag):
 
     assert response.status_code == HTTP_400_BAD_REQUEST
     assert "상품 1건" in response.json()["errors"][0]["detail"]
+
+
+@pytest.mark.django_db
+def test_admin_product_list_shows_sale_periods(api_client, ticket_product):
+    [row] = [
+        p
+        for p in ProductsAdminApi(http_client=api_client).list().json()["results"]
+        if p["id"] == str(ticket_product.id)
+    ]
+
+    assert {"visible_starts_at", "visible_ends_at", "orderable_starts_at", "orderable_ends_at"} <= row.keys()

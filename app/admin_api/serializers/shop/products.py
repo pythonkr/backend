@@ -344,4 +344,8 @@ class ProductListAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, s
             "leftover_stock",
             "sold_count",
             "current_status",
+            "visible_starts_at",
+            "visible_ends_at",
+            "orderable_starts_at",
+            "orderable_ends_at",
         )
