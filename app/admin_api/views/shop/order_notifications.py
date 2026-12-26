@@ -86,8 +86,7 @@ class OrderNotificationAdminViewSet(_NotificationSendMixin):
     serializer_class = OrderSendNotificationSerializer
     # 환불 주문은 `include_refunded` 로만 발송되지만, 미리보기의 제외 목록에 보여주기 위해 여기서는 거르지 않는다.
     queryset = (
-        Order.objects.filter_active()
-        .annotate(current_status=PaymentHistory.objects.latest_per_order_field("status"))
+        OrderAdminFilterSet.annotate(Order.objects.filter_active())
         .filter(current_status__in=PURCHASED_STATUSES)
         .select_related("customer_info")
         .prefetch_related(
@@ -121,17 +120,10 @@ class OrderProductNotificationAdminViewSet(_NotificationSendMixin):
     filterset_class = OrderProductRelationAdminFilterSet
     serializer_class = OrderProductSendNotificationSerializer
     queryset = (
-        OrderProductRelation.objects.filter_active()
-        .filter(order__isnull=False, status__in=OrderProductRelation.PURCHASED_OR_REFUNDED_STATUS)
-        .annotate(
-            order_current_status=PaymentHistory.objects.latest_per_order_field("status", outer_field="order_id"),
-            order_latest_imp_id=PaymentHistory.objects.latest_per_order_field("imp_id", outer_field="order_id"),
-            order_first_paid_at=(
-                PaymentHistory.objects.filter_active()
-                .filter(order_id=models.OuterRef("order_id"))
-                .order_by("created_at")
-                .values("created_at")[:1]
-            ),
+        OrderProductRelationAdminFilterSet.annotate(
+            OrderProductRelation.objects.filter_active().filter(
+                order__isnull=False, status__in=OrderProductRelation.PURCHASED_OR_REFUNDED_STATUS
+            )
         )
         # 상품 가드와 짝을 맞추지 않으면 환불 대상이 부분 환불 주문에만 걸린다.
         .filter(order_current_status__in=PURCHASED_STATUSES)

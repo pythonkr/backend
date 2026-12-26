@@ -1,11 +1,25 @@
 from core.filter.multi_field import MultiFieldOrCharInFilter
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import Exists, OuterRef, QuerySet, Subquery
 from django_filters import rest_framework as filters
 from shop.order.models import Order, OrderProductRelation
+from shop.payment_history.models import PaymentHistory
+
+
+def _payment_history_created_at_subquery(*, latest: bool) -> Subquery:
+    """Order 별 첫/마지막 PaymentHistory.created_at scalar subquery (filter/annotate 양쪽 용)."""
+    return Subquery(
+        PaymentHistory.objects.filter_active()
+        .filter(order_id=OuterRef("pk"))
+        .order_by("-created_at" if latest else "created_at")
+        .values("created_at")[:1]
+    )
 
 
 class OrderAdminFilterSet(filters.FilterSet):
-    """admin 운영자 검색. CSV (콤마 구분) 다중 값 지원: `?name=철수,영희&status=completed,refunded`"""
+    """admin 운영자 검색. CSV (콤마 구분) 다중 값 지원: `?name=철수,영희&status=completed,refunded`
+
+    결제 이력 기준 조건이 있으므로 queryset 은 `annotate()` 를 거쳐야 한다.
+    """
 
     id = filters.BaseInFilter(field_name="id")
     user_id = filters.BaseInFilter(field_name="user_id")
@@ -34,6 +48,16 @@ class OrderAdminFilterSet(filters.FilterSet):
 
     price_min = filters.NumberFilter(field_name="latest_price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="latest_price", lookup_expr="lte")
+
+    @staticmethod
+    def annotate(queryset: QuerySet[Order]) -> QuerySet[Order]:
+        return queryset.annotate(
+            current_status=PaymentHistory.objects.latest_per_order_field("status"),
+            latest_imp_id=PaymentHistory.objects.latest_per_order_field("imp_id"),
+            latest_price=PaymentHistory.objects.latest_per_order_field("price"),
+            first_paid_at=_payment_history_created_at_subquery(latest=False),
+            status_changed_at=_payment_history_created_at_subquery(latest=True),
+        )
 
     def _filter_by_active_opr_exists(self, qs: QuerySet[Order], **kw: object) -> QuerySet[Order]:
         return qs.filter(Exists(OrderProductRelation.objects.filter_active().filter(order_id=OuterRef("pk"), **kw)))

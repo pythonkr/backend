@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from urllib.parse import urljoin
 
 import pytest
+from admin_api.filtersets.shop.order_products import OrderProductRelationAdminFilterSet
 from admin_api.test.helpers import OrderProductNotificationsAdminApi
 from django.conf import settings
 from notification.models import NHNCloudSMSNotificationHistory
@@ -548,3 +549,33 @@ def test_opr_notification_reports_missing_variables_when_participant_is_unknown(
 
     [recipient] = response.json()["recipients"]
     assert recipient["missing_variables"] == ["participant_email", "participant_name"]
+
+
+_UUID = "00000000-0000-0000-0000-000000000000"
+OPR_FILTER_SAMPLES = {
+    **dict.fromkeys(
+        ["id", "order_id", "user_unique_id", "product_id", "category_id", "category_group_id", "event_id"], _UUID
+    ),
+    **dict.fromkeys(["name", "email", "imp_id"], "a"),
+    "user_id": "1",
+    "status": "paid",
+    "order_status": "completed",
+    **dict.fromkeys(["first_paid_at_after", "first_paid_at_before"], "2026-01-01T00:00:00+09:00"),
+    "is_ticket": "true",
+    "price_min": "0",
+    "price_max": "1",
+}
+
+
+def test_opr_filter_samples_cover_every_filter():
+    assert set(OPR_FILTER_SAMPLES) == set(OrderProductRelationAdminFilterSet.Meta.fields)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("name", OPR_FILTER_SAMPLES)
+def test_opr_notification_preview_accepts_every_filter(api_client, opr_email_template, ticket_opr, name):
+    response = OrderProductNotificationsAdminApi(http_client=api_client).preview(
+        {"channel": "email", "template_id": str(opr_email_template.id)}, params={name: OPR_FILTER_SAMPLES[name]}
+    )
+
+    assert response.status_code == HTTP_200_OK

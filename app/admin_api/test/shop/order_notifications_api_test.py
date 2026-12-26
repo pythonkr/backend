@@ -1,4 +1,5 @@
 import pytest
+from admin_api.filtersets.shop.orders import OrderAdminFilterSet
 from admin_api.test.helpers import OrderNotificationsAdminApi
 from django.urls import reverse
 from notification.models.email import EmailNotificationHistory, EmailNotificationTemplate
@@ -282,3 +283,39 @@ def test_notification_query_count_does_not_grow_with_targets(
     with django_assert_max_num_queries(4):
         detail = api_client.get(reverse("v1:admin-notification-email-history-detail", args=[response.json()["id"]]))
     assert len(detail.json()["sent_to_list"]) == 10
+
+
+_UUID = "00000000-0000-0000-0000-000000000000"
+_TIME = "2026-01-01T00:00:00+09:00"
+ORDER_FILTER_SAMPLES = {
+    **dict.fromkeys(["id", "user_unique_id", "product_id", "category_id", "category_group_id", "event_id"], _UUID),
+    **dict.fromkeys(["name", "email", "imp_id"], "a"),
+    "user_id": "1",
+    "status": "completed",
+    **dict.fromkeys(
+        [
+            f"{field}_{side}"
+            for field in ("created_at", "first_paid_at", "status_changed_at")
+            for side in ("after", "before")
+        ],
+        _TIME,
+    ),
+    "price_min": "0",
+    "price_max": "1",
+}
+
+
+def test_order_filter_samples_cover_every_filter():
+    assert set(ORDER_FILTER_SAMPLES) == set(OrderAdminFilterSet.Meta.fields)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("name", ORDER_FILTER_SAMPLES)
+def test_notification_preview_accepts_every_order_filter(api_client, order_email_template, order_factory, name):
+    order_factory(status="completed")
+
+    response = OrderNotificationsAdminApi(http_client=api_client).preview(
+        {"channel": "email", "template_id": str(order_email_template.id)}, params={name: ORDER_FILTER_SAMPLES[name]}
+    )
+
+    assert response.status_code == HTTP_200_OK

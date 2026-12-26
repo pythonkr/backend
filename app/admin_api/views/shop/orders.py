@@ -47,19 +47,8 @@ _OPR_PREFETCH_QS = (
     .prefetch_related(models.Prefetch("tags", queryset=OrderProductRelationTag.objects.filter_active()))
 )
 
-_TAGGABLE_ORDER_PRODUCT_QS = (
-    OrderProductRelation.objects.filter_active()
-    .filter(order__isnull=False)
-    .annotate(
-        order_current_status=PaymentHistory.objects.latest_per_order_field("status", outer_field="order_id"),
-        order_latest_imp_id=PaymentHistory.objects.latest_per_order_field("imp_id", outer_field="order_id"),
-        order_first_paid_at=(
-            PaymentHistory.objects.filter_active()
-            .filter(order_id=models.OuterRef("order_id"))
-            .order_by("created_at")
-            .values("created_at")[:1]
-        ),
-    )
+_TAGGABLE_ORDER_PRODUCT_QS = OrderProductRelationAdminFilterSet.annotate(
+    OrderProductRelation.objects.filter_active().filter(order__isnull=False)
 )
 
 _OPR_FILTER_PARAMETERS = [
@@ -69,16 +58,6 @@ _OPR_FILTER_PARAMETERS = [
 
 # `Order.payment_histories` 용 prefetch — 최신순.
 _PAYMENT_HISTORY_PREFETCH_QS = PaymentHistory.objects.filter_active().order_by("-created_at")
-
-
-def _payment_history_created_at_subquery(*, latest: bool) -> models.Subquery:
-    """Order 별 첫/마지막 PaymentHistory.created_at scalar subquery (filter/annotate 양쪽 용)."""
-    return models.Subquery(
-        PaymentHistory.objects.filter_active()
-        .filter(order_id=models.OuterRef("pk"))
-        .order_by("-created_at" if latest else "created_at")
-        .values("created_at")[:1]
-    )
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_SHOP_ORDER]) for m in ADMIN_METHODS})
@@ -95,19 +74,11 @@ class OrderAdminViewSet(
     serializer_class = OrderAdminSerializer
     filterset_class = OrderAdminFilterSet
     permission_classes = [IsSuperUser]
-    queryset = (
+    queryset = OrderAdminFilterSet.annotate(
         Order.objects.filter_has_payment_histories()
         .filter(models.Exists(OrderProductRelation.objects.filter_active().filter(order=models.OuterRef("pk"))))
         .select_related_with_user("user", "customer_info")
-        .annotate(
-            current_status=PaymentHistory.objects.latest_per_order_field("status"),
-            latest_imp_id=PaymentHistory.objects.latest_per_order_field("imp_id"),
-            latest_price=PaymentHistory.objects.latest_per_order_field("price"),
-            first_paid_at=_payment_history_created_at_subquery(latest=False),
-            status_changed_at=_payment_history_created_at_subquery(latest=True),
-        )
-        .order_by(models.F("first_paid_at").desc(nulls_last=True), "-created_at", "pk")
-    )
+    ).order_by(models.F("first_paid_at").desc(nulls_last=True), "-created_at", "pk")
 
     def get_serializer_class(self) -> type:
         return OrderListAdminSerializer if self.action == "list" else OrderAdminSerializer
@@ -251,19 +222,9 @@ class OrderAdminViewSet(
         req.is_valid(raise_exception=True)
         statuses = PURCHASED_STATUSES if req.validated_data["include_refunded"] else REFUNDABLE_STATUSES
 
-        base_qs = (
-            Order.objects.filter_active()
-            .select_related("user")
-            .with_dto_prefetches()
-            .annotate(
-                current_status=PaymentHistory.objects.latest_per_order_field("status"),
-                latest_imp_id=PaymentHistory.objects.latest_per_order_field("imp_id"),
-                latest_price=PaymentHistory.objects.latest_per_order_field("price"),
-                first_paid_at=_payment_history_created_at_subquery(latest=False),
-                status_changed_at=_payment_history_created_at_subquery(latest=True),
-            )
-            .filter(current_status__in=statuses)
-        )
+        base_qs = OrderAdminFilterSet.annotate(
+            Order.objects.filter_active().select_related("user").with_dto_prefetches()
+        ).filter(current_status__in=statuses)
         order_qs = OrderAdminFilterSet(request.query_params, queryset=base_qs, request=request).qs
         order_product_qs = (
             OrderProductRelation.objects.filter_active()
