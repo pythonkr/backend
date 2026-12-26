@@ -1,4 +1,3 @@
-import dataclasses
 from collections import defaultdict
 
 from cms.models import Section
@@ -17,12 +16,6 @@ USAGE_LABELS = {
 }
 
 
-@dataclasses.dataclass
-class PublicFileUsages:
-    in_use: list[str]
-    referenced_by_deleted: bool
-
-
 def _fields_by_model() -> dict[type[models.Model], list[str]]:
     # related_name="+" 인 FK(행사 로고 등)까지 보려고 숨은 관계를 포함한다.
     fields = defaultdict(list)
@@ -32,15 +25,14 @@ def _fields_by_model() -> dict[type[models.Model], list[str]]:
     return fields
 
 
-def find_public_file_usages(file: PublicFile) -> PublicFileUsages:
-    in_use, referenced_by_deleted = [], False
+def find_public_file_usages(file: PublicFile) -> list[str]:
+    in_use = []
     for model, field_names in _fields_by_model().items():
         q = models.Q()
         for name in field_names:
             q |= models.Q(**{name: file})
         referrers = model._base_manager.filter(q)
         if hasattr(model, "deleted_at"):
-            referenced_by_deleted |= referrers.filter(deleted_at__isnull=False).exists()
             referrers = referrers.filter(deleted_at__isnull=True)
         if count := referrers.count():
             in_use.append(f"{USAGE_LABELS.get(model._meta.label, model._meta.verbose_name)} {count}건")
@@ -59,4 +51,4 @@ def find_public_file_usages(file: PublicFile) -> PublicFileUsages:
     for label, qs in (("승인 전 수정 요청", pending), ("페이지 섹션 본문", sections)):
         if count := qs.count():
             in_use.append(f"{label} {count}건")
-    return PublicFileUsages(in_use=in_use, referenced_by_deleted=referenced_by_deleted)
+    return in_use

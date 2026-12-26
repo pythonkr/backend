@@ -34,18 +34,15 @@ class PublicFileAdminViewSet(
     @transaction.atomic
     def perform_destroy(self, instance: PublicFile) -> None:
         instance = PublicFile.objects.select_for_update().get(pk=instance.pk)
-        usages = find_public_file_usages(instance)
-        if usages.in_use:
-            raise in_use_error(usages.in_use)
-        if usages.referenced_by_deleted:
-            # 삭제된 데이터의 기록이 가리키고 있어 목록에서만 숨기고 저장소 파일은 남긴다.
-            instance.delete()
-            return
+        if usages := find_public_file_usages(instance):
+            raise in_use_error(usages)
 
         try:
             PublicFile.objects.filter(pk=instance.pk).hard_delete()
-        except ProtectedError as e:  # 확인한 뒤에 누군가 이 파일을 연결했다
-            raise in_use_error(["방금 연결된 데이터"]) from e
+        except ProtectedError:
+            # 삭제된 데이터의 기록만 가리킨다. 목록에서만 숨기고 저장소 파일은 남긴다.
+            instance.delete()
+            return
         # 기록까지 지워야 같은 이름으로 다시 올릴 수 있다.
         storage, name = instance.file.storage, instance.file.name
         transaction.on_commit(lambda: storage.delete(name), robust=True)
