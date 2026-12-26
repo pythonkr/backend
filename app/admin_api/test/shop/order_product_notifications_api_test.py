@@ -564,6 +564,8 @@ OPR_FILTER_SAMPLES = {
     "is_ticket": "true",
     "price_min": "0",
     "price_max": "1",
+    "id_prefix": "0000",
+    "search": "a",
 }
 
 
@@ -595,3 +597,27 @@ def test_opr_test_send_sends_first_target_to_own_email_without_preview(
     assert (history.is_test, sent_to.recipient) == (True, superuser.email)
     first = two_ticket_order.products.order_by("created_at").first()
     assert sent_to.context["scancode_url"] == urljoin(settings.BACKEND_DOMAIN, first.scancode_path)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("field", ["id_prefix", "search"])
+def test_opr_notification_finds_targets_by_order_id_prefix(api_client, opr_email_template, order_factory, field):
+    order, _ = order_factory(status="completed"), order_factory(status="completed")
+
+    response = OrderProductNotificationsAdminApi(http_client=api_client).preview(
+        {"channel": "email", "template_id": str(opr_email_template.id)}, params={field: str(order.id)[:8]}
+    )
+
+    assert [r["key"] for r in response.json()["recipients"]] == [str(order.products.get().id)]
+
+
+@pytest.mark.django_db
+def test_opr_notification_search_matches_ticket_participant(api_client, opr_email_template, two_ticket_order):
+    first = two_ticket_order.products.order_by("created_at").first()
+    TicketInfo.objects.create(order_product_relation=first, name="참가자", phone="01099998888", email="p@example.com")
+
+    response = OrderProductNotificationsAdminApi(http_client=api_client).preview(
+        {"channel": "email", "template_id": str(opr_email_template.id)}, params={"search": "참가자"}
+    )
+
+    assert [r["key"] for r in response.json()["recipients"]] == [str(first.id)]

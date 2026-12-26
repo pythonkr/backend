@@ -1,5 +1,6 @@
 from core.filter.multi_field import MultiFieldOrCharInFilter
-from django.db.models import OuterRef, QuerySet
+from django.db.models import CharField, OuterRef, Q, QuerySet
+from django.db.models.functions import Cast
 from django_filters import rest_framework as filters
 from shop.order.models import OrderProductRelation
 from shop.payment_history.models import PaymentHistory
@@ -43,6 +44,38 @@ class OrderProductRelationAdminFilterSet(filters.FilterSet):
     price_min = filters.NumberFilter(field_name="price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="price", lookup_expr="lte")
 
+    # 주문 목록(OrderAdminFilterSet)의 같은 이름 조건과 맞춘다 — 주문 ID 는 이 상품이 속한 주문의 ID.
+    id_prefix = filters.CharFilter(method="filter_by_id_prefix", help_text="주문 ID 앞부분")
+    search = filters.CharFilter(method="filter_by_search", help_text="이름·이메일·주문 ID 앞부분 중 하나라도 맞으면")
+
+    _SEARCH_FIELDS = (
+        "order__user__nickname_ko",
+        "order__user__nickname_en",
+        "order__user__username",
+        "order__user__email",
+        "order__customer_info__name",
+        "order__customer_info__email",
+        "ticket_info__name",
+        "ticket_info__email",
+    )
+
+    @staticmethod
+    def _with_order_id_text(qs: QuerySet[OrderProductRelation]) -> QuerySet[OrderProductRelation]:
+        return qs.annotate(order_id_text=Cast("order_id", CharField()))
+
+    def filter_by_id_prefix(self, qs: QuerySet[OrderProductRelation], name: str, value: str) -> QuerySet:
+        if not (prefix := value.strip().lower()):
+            return qs
+        return self._with_order_id_text(qs).filter(order_id_text__startswith=prefix)
+
+    def filter_by_search(self, qs: QuerySet[OrderProductRelation], name: str, value: str) -> QuerySet:
+        if not (term := value.strip()):
+            return qs
+        q = Q(order_id_text__startswith=term.lower())
+        for field in self._SEARCH_FIELDS:
+            q |= Q(**{f"{field}__icontains": term})
+        return self._with_order_id_text(qs).filter(q).distinct()
+
     @staticmethod
     def annotate(queryset: QuerySet[OrderProductRelation]) -> QuerySet[OrderProductRelation]:
         return queryset.annotate(
@@ -77,4 +110,6 @@ class OrderProductRelationAdminFilterSet(filters.FilterSet):
             "is_ticket",
             "price_min",
             "price_max",
+            "id_prefix",
+            "search",
         ]
