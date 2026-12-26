@@ -87,7 +87,7 @@ class TimetableAdminSerializer(serializers.Serializer):
             if not (room_key := attrs.get("room_id")):
                 continue
             if not (room := ref_to_room.get(room_key) or rooms_by_id.get(room_key)):
-                raise serializers.ValidationError({"schedules": "이벤트에 속한 활성 발표장이 아닙니다."})
+                raise serializers.ValidationError({"schedules": "행사에 속한 활성 장소가 아닙니다."})
             attrs["room_id"] = room.id
         self.fields["schedules"].apply(schedule_ops)
 
@@ -100,11 +100,11 @@ class TimetableAdminSerializer(serializers.Serializer):
         by_room: dict = defaultdict(list)
         for row in rows:
             if row["room__deleted_at"] is not None:
-                raise serializers.ValidationError({"schedules": "삭제된 발표장을 참조하는 세션이 남아 있습니다."})
+                raise serializers.ValidationError({"schedules": "삭제된 장소를 참조하는 세션이 남아 있습니다."})
             by_room[row["room_id"]].append(row)
         for items in by_room.values():
             for prev, cur in zip(items, items[1:]):
                 if cur["start_at"] < prev["end_at"]:
-                    raise serializers.ValidationError({"schedules": "같은 발표장에 시간이 겹치는 세션이 있습니다."})
+                    raise serializers.ValidationError({"schedules": "같은 장소에 시간이 겹치는 세션이 있습니다."})
 
         return event
