@@ -24,6 +24,17 @@ _REFUND_DATE_OVERRIDABLE_REASONS = frozenset(
 )
 
 
+def _raise_unless_overridden(reason: str | None, context: dict) -> None:
+    if not reason:
+        return
+    if reason in _REFUND_DATE_OVERRIDABLE_REASONS and not context.get("check_refundable_date", True):
+        return
+    # 주문 가져오기로 만든 주문은 어드민 밖에서 결제돼 취소할 PG 거래가 없다 — 운영자만 상태를 환불로 정리한다.
+    if reason == NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST and context.get("allow_without_pg"):
+        return
+    raise serializers.ValidationError(reason)
+
+
 def _check_totp(context: dict, totp_value: str | None) -> None:
     if not context.get("check_totp", True):
         return
@@ -55,6 +66,7 @@ class OrderTotalRefundSerializer(serializers.ModelSerializer):
     Context:
     - check_refundable_date (default True): 환불 가능 일자를 지났거나 환불 불가인 상품이 있어도 환불 허용 시 False.
     - check_totp (default True): TOTP 검증 강제 여부. False 시 totp 입력 무시.
+    - allow_without_pg (default False): PortOne ID 가 없는 유료 주문도 PG 취소 없이 환불 상태로 정리 (운영자 전용).
     """
 
     totp = serializers.CharField(required=False, allow_blank=True, allow_null=True, write_only=True)
@@ -80,11 +92,7 @@ class OrderTotalRefundSerializer(serializers.ModelSerializer):
     def validate(self, attrs: OrderTotalRefundSerializerAttributeType) -> OrderTotalRefundSerializerAttributeType:
         _check_totp(self.context, attrs.get("totp"))
 
-        check_refundable_date = self.context.get("check_refundable_date", True)
-        order: Order = typing.cast(Order, self.instance)
-        if reason := order.not_fully_refundable_reason:
-            if not (reason in _REFUND_DATE_OVERRIDABLE_REASONS and not check_refundable_date):
-                raise serializers.ValidationError(reason)
+        _raise_unless_overridden(typing.cast(Order, self.instance).not_fully_refundable_reason, self.context)
 
         return attrs
 
@@ -97,13 +105,10 @@ class OrderTotalRefundSerializer(serializers.ModelSerializer):
 
         # validate() 가 lock 전 stale 상태를 봤을 수 있어 lock 후 invariant 재검사.
         order = typing.cast(Order, self.instance)
-        if reason := order.not_fully_refundable_reason:
-            check_refundable_date = self.context.get("check_refundable_date", True)
-            if not (reason in _REFUND_DATE_OVERRIDABLE_REASONS and not check_refundable_date):
-                raise serializers.ValidationError(reason)
+        _raise_unless_overridden(order.not_fully_refundable_reason, self.context)
 
-        # 무료 주문은 PG 결제가 없어 취소할 거래도 없다 — 상태만 환불로 정리한다.
-        if self.expected_refund_price > 0:
+        # 무료 주문이나 가져온 주문은 취소할 PG 거래가 없다 — 상태만 환불로 정리한다.
+        if self.expected_refund_price > 0 and order.latest_imp_id:
             portone_client.req_cancel_payment(
                 imp_id=order.latest_imp_id,
                 refund_request_price=self.expected_refund_price,
@@ -141,6 +146,7 @@ class OrderProductRefundSerializer(serializers.ModelSerializer):
     Context:
     - check_refundable_date (default True): 환불 가능 일자를 지났거나 환불 불가인 상품이어도 환불 허용 시 False.
     - check_totp (default True): TOTP 검증 강제 여부. False 시 totp 입력 무시.
+    - allow_without_pg (default False): PortOne ID 가 없는 유료 주문도 PG 취소 없이 환불 상태로 정리 (운영자 전용).
     """
 
     totp = serializers.CharField(required=False, allow_blank=True, allow_null=True, write_only=True)
@@ -156,12 +162,7 @@ class OrderProductRefundSerializer(serializers.ModelSerializer):
     def validate(self, attrs: OrderProductRefundSerializerAttributeType) -> OrderProductRefundSerializerAttributeType:
         _check_totp(self.context, attrs.get("totp"))
 
-        check_refundable_date = self.context.get("check_refundable_date", True)
-        order_product_rel = typing.cast(OrderProductRelation, self.instance)
-
-        if reason := order_product_rel.not_refundable_reason:
-            if not (reason in _REFUND_DATE_OVERRIDABLE_REASONS and not check_refundable_date):
-                raise serializers.ValidationError(reason)
+        _raise_unless_overridden(typing.cast(OrderProductRelation, self.instance).not_refundable_reason, self.context)
 
         return attrs
 
@@ -173,17 +174,14 @@ class OrderProductRefundSerializer(serializers.ModelSerializer):
         order_product_rel.refresh_from_db()
 
         # validate() 가 lock 전 stale 상태를 봤을 수 있어 lock 후 invariant 재검사.
-        if reason := order_product_rel.not_refundable_reason:
-            check_refundable_date = self.context.get("check_refundable_date", True)
-            if not (reason in _REFUND_DATE_OVERRIDABLE_REASONS and not check_refundable_date):
-                raise serializers.ValidationError(reason)
+        _raise_unless_overridden(order_product_rel.not_refundable_reason, self.context)
 
         refund_request_price = order_product_rel.price + order_product_rel.donation_price
         before_leftover_price = order.current_paid_price
         after_leftover_price = before_leftover_price - refund_request_price
 
-        # 무료 상품은 PG 결제가 없어 취소할 거래도 없다 — 상태만 환불로 정리한다.
-        if refund_request_price > 0:
+        # 무료 상품이나 가져온 주문의 상품은 취소할 PG 거래가 없다 — 상태만 환불로 정리한다.
+        if refund_request_price > 0 and order.latest_imp_id:
             portone_client.req_cancel_payment(
                 imp_id=order.latest_imp_id,
                 refund_request_price=refund_request_price,

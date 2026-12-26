@@ -291,6 +291,17 @@ def test_destroy_free_completed_order_refunds_without_portone_cancel(
 
 
 @pytest.mark.django_db
+def test_customer_cannot_cancel_imported_paid_order(customer_client, mock_portone_req_cancel_payment, order_factory):
+    # 어드민 밖에서 받은 돈이라 본인 취소로 상태만 바꾸면 환불 없이 취소된 것처럼 보인다.
+    order = order_factory(status="completed", imp_id=None)
+
+    response = OrdersApi(http_client=customer_client).delete(order.id)
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert list(order.products.values_list("status", flat=True)) == [OrderProductRelation.OrderProductStatus.paid]
+
+
+@pytest.mark.django_db
 def test_retrieve_receipt_returns_kcp_redirect_html_for_owner(customer_client, mock_portone_kcp_receipt, order_factory):
     completed_order = order_factory(status="completed")
     mock_portone_kcp_receipt.return_value.to_search_data.return_value = {"x": "y"}

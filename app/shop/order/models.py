@@ -454,7 +454,7 @@ class OrderProductRelation(ScanCodeMixin, IssuableMixin, BaseAbstractModel):
         if self.status != OrderProductRelation.OrderProductStatus.paid:
             return NotRefundableErrorMessages.PRODUCT_STATUS_IS_NOT_PAID
         if (self.price + self.donation_price) > 0 and not order.latest_imp_id:
-            return NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE
+            return NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST
 
         refundable_ends_at = typing.cast(Product, self.product).refundable_ends_at
         if refundable_ends_at is None:

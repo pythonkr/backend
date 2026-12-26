@@ -19,7 +19,7 @@ def test_opr_not_refundable_reason_when_paid_order_has_no_imp_id(order_factory):
     paid_order = order_factory(status="completed", imp_id=None)
     opr = paid_order.products.first()
     assert opr.price > 0
-    assert opr.not_refundable_reason == NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE
+    assert opr.not_refundable_reason == NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST
 
 
 @pytest.mark.django_db

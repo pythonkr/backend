@@ -108,7 +108,7 @@ class OrderAdminViewSet(
         serializer = OrderTotalRefundSerializer(
             instance=self.get_object(),
             data={},
-            context={"check_refundable_date": False, "check_totp": False},
+            context={"check_refundable_date": False, "check_totp": False, "allow_without_pg": True},
         )
         serializer.is_valid(raise_exception=True)
         serializer.refund()
@@ -137,7 +137,7 @@ class OrderAdminViewSet(
         serializer = OrderProductRefundSerializer(
             instance=order_product_rel,
             data={},
-            context={"check_refundable_date": False, "check_totp": False},
+            context={"check_refundable_date": False, "check_totp": False, "allow_without_pg": True},
         )
         serializer.is_valid(raise_exception=True)
         serializer.refund()

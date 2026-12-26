@@ -247,6 +247,42 @@ def test_admin_refund_product_action_refunds_free_completed_opr_without_portone_
 
 
 @pytest.mark.django_db
+def test_admin_refunds_imported_paid_order_without_portone_cancel(
+    api_client, mock_portone_req_cancel_payment, order_factory
+):
+    order = order_factory(status="completed", imp_id=None)
+
+    response = OrdersAdminApi(http_client=api_client).refund(order.id)
+
+    assert response.status_code == HTTP_204_NO_CONTENT
+    mock_portone_req_cancel_payment.assert_not_called()
+    assert list(order.products.values_list("status", flat=True)) == [OrderProductRelation.OrderProductStatus.refunded]
+    assert order.payment_histories.filter(status=PaymentHistoryStatus.refunded, imp_id=None).exists()
+
+
+@pytest.mark.django_db
+def test_admin_refunds_product_of_imported_paid_order_without_portone_cancel(
+    api_client, ticket_product, mock_portone_req_cancel_payment, order_factory
+):
+    order = order_factory(status="completed", imp_id=None)
+    target = order.products.get()
+    OrderProductRelation.objects.create(
+        order=order,
+        product=ticket_product,
+        price=ticket_product.price,
+        status=OrderProductRelation.OrderProductStatus.paid,
+    )
+
+    response = OrdersAdminApi(http_client=api_client).refund_product(order.id, target.id)
+
+    assert response.status_code == HTTP_204_NO_CONTENT
+    mock_portone_req_cancel_payment.assert_not_called()
+    target.refresh_from_db()
+    assert target.status == OrderProductRelation.OrderProductStatus.refunded
+    assert order.payment_histories.filter(status=PaymentHistoryStatus.partial_refunded).exists()
+
+
+@pytest.mark.django_db
 def test_admin_refund_actions_document_validation_error_responses():
     response = APIClient().get("/api/schema/v1/")
     assert response.status_code == HTTP_200_OK
