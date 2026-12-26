@@ -227,3 +227,13 @@ def test_profile_audit_of_merged_account_can_only_be_rejected(review, admin_clie
 
     review(audit, "reject", {"reason": "병합된 계정"})
     assert mail.outbox[0].to == ["final@example.com"]
+
+
+def test_admin_audit_list_shows_requester_and_filters_by_type(admin_client, audit, requester):
+    url = "/v1/admin-api/participant_portal_api/modificationaudit/"
+
+    [row] = admin_client.get(url, {"instance_type": "presentation"}).json()["results"]
+
+    assert row["requester_id"] == requester.id
+    assert admin_client.get(url, {"instance_type": "userext"}).json()["results"] == []
+    assert admin_client.get(url, {"instance_type": "unknown"}).status_code == status.HTTP_400_BAD_REQUEST

@@ -40,6 +40,9 @@ class ModificationAuditResponseAdminSerializer(JsonSchemaSerializer, serializers
             return type(obj.instance).__module__.split(".")[0]
 
     created_by = serializers.StringRelatedField()
+    requester_id = serializers.IntegerField(
+        source="requester.id", read_only=True, help_text="요청자 계정 ID (병합된 계정이면 병합 대상)"
+    )
     updated_by = serializers.StringRelatedField()
     comments = ModificationAuditCommentAdminSerializer(many=True, read_only=True)
     str_repr = serializers.CharField(source="__str__", read_only=True)
@@ -52,6 +55,7 @@ class ModificationAuditResponseAdminSerializer(JsonSchemaSerializer, serializers
             "status",
             "created_at",
             "created_by",
+            "requester_id",
             "updated_at",
             "updated_by",
             "instance",
