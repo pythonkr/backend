@@ -642,3 +642,40 @@ def test_admin_option_group_retrieve_exposes_sold_count(api_client, option_group
     payload = {o["id"]: o for o in response.json()["options"]}[str(sold_option.id)]
     assert payload["sold_count"] == 2
     assert payload["leftover_stock"] == 8
+
+
+@pytest.mark.django_db
+def test_admin_product_delete_rejected_once_sold(api_client, order_factory):
+    product = order_factory(status="refunded").products.get().product
+
+    response = ProductsAdminApi(http_client=api_client).delete(product.id)
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert "판매 이력 1건" in response.json()["errors"][0]["detail"]
+    product.refresh_from_db()
+    assert product.deleted_at is None
+
+
+@pytest.mark.django_db
+def test_admin_product_delete_allowed_when_only_in_carts(api_client, order_factory):
+    product = order_factory(status="cart").products.get().product
+
+    assert ProductsAdminApi(http_client=api_client).delete(product.id).status_code == HTTP_204_NO_CONTENT
+
+
+@pytest.mark.django_db
+def test_admin_category_group_delete_rejected_while_it_has_categories(api_client, ticket_product):
+    group = ticket_product.category.group
+
+    response = CategoryGroupsAdminApi(http_client=api_client).delete(group.id)
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert "카테고리 1건" in response.json()["errors"][0]["detail"]
+
+
+@pytest.mark.django_db
+def test_admin_tag_delete_rejected_while_attached_to_products(api_client, tag):
+    response = TagsAdminApi(http_client=api_client).delete(tag.id)
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert "상품 1건" in response.json()["errors"][0]["detail"]

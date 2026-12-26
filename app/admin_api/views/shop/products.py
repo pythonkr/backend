@@ -11,10 +11,12 @@ from core.authz import IsSuperUser
 from core.const.tag import OpenAPITag
 from core.pagination import AdminPagination
 from core.viewset.json_schema_viewset import JsonSchemaMixin
+from core.viewset.reject_destroy_in_use_viewset import RejectDestroyInUseMixin
 from core.viewset.selectables_viewset import SelectablesMixin
 from django.db.models import Count, Prefetch, Q
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
+from shop.order.models import OrderProductRelation
 from shop.product.models import Category, CategoryGroup, Option, OptionGroup, Product, Tag
 
 READONLY_METHODS = ["list", "retrieve"]
@@ -22,7 +24,8 @@ CRUD_METHODS = READONLY_METHODS + ["create", "update", "partial_update", "destro
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_SHOP_CATEGORY]) for m in CRUD_METHODS})
-class CategoryGroupAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+class CategoryGroupAdminViewSet(RejectDestroyInUseMixin, JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+    in_use_relations = {"category_set": "카테고리"}
     pagination_class = AdminPagination
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = CategoryGroupAdminSerializer
@@ -47,7 +50,8 @@ class CategoryAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ReadOnlyM
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_SHOP_TAG]) for m in CRUD_METHODS})
-class TagAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+class TagAdminViewSet(RejectDestroyInUseMixin, JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+    in_use_relations = {"products": ("상품", {"product__deleted_at__isnull": True})}
     pagination_class = AdminPagination
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = TagAdminSerializer
@@ -56,7 +60,11 @@ class TagAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_SHOP_PRODUCT]) for m in CRUD_METHODS})
-class ProductAdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+class ProductAdminViewSet(RejectDestroyInUseMixin, JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+    # 장바구니에만 담긴 상품은 지울 수 있다 — 결제·사용·환불된 건만 판매 이력으로 본다.
+    in_use_relations = {
+        "orderproductrelation_set": ("판매 이력", {"status__in": OrderProductRelation.PURCHASED_OR_REFUNDED_STATUS})
+    }
     pagination_class = AdminPagination
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = ProductAdminSerializer
