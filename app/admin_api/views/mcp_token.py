@@ -8,20 +8,21 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, viewsets
 from user.models.mcp_token import McpToken
 
-ADMIN_METHODS = ["list", "retrieve", "destroy"]
+ADMIN_METHODS = ["list", "retrieve", "partial_update", "destroy"]
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_MCP_TOKEN]) for m in ADMIN_METHODS})
 class McpTokenAdminViewSet(
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
     mixins.DestroyModelMixin,
     JsonSchemaMixin,
     SelectablesMixin,
     viewsets.GenericViewSet,
 ):
     pagination_class = AdminPagination
-    http_method_names = ["get", "delete"]
+    http_method_names = ["get", "patch", "delete"]
     serializer_class = McpTokenAdminSerializer
     permission_classes = [IsSuperUser]
     filterset_fields = ["user"]

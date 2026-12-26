@@ -3,6 +3,7 @@ import http
 import pytest
 from django.urls import reverse
 from user.models import UserExt
+from user.models.mcp_token import McpToken
 
 
 @pytest.fixture
@@ -61,3 +62,26 @@ def test_admin_phone_rejects_foreign_or_invalid_numbers(api_client, superuser):
             reverse("v1:admin-user-detail", kwargs={"pk": superuser.pk}), {"phone": value}, format="json"
         )
         assert response.status_code == http.HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.django_db
+def test_mcp_token_carries_purpose_name_and_can_be_renamed(api_client, superuser):
+    issued = api_client.post(
+        reverse("v1:admin-user-issue-mcp-token", kwargs={"pk": superuser.pk}), {"name": "노트북 Claude"}, format="json"
+    )
+    assert issued.status_code == http.HTTPStatus.CREATED
+
+    token = McpToken.objects.get(user=superuser)
+    assert str(token) == f"노트북 Claude ({superuser.username})"
+    url = reverse("v1:admin-mcp-token-detail", kwargs={"pk": token.pk})
+    renamed = api_client.patch(url, {"name": "사무실 PC", "last_used_at": "2020-01-01T00:00:00Z"}, format="json")
+
+    assert (renamed.json()["name"], renamed.json()["last_used_at"]) == ("사무실 PC", None)
+
+
+@pytest.mark.django_db
+def test_mcp_token_without_name_still_reads_as_a_token(api_client, superuser):
+    api_client.post(reverse("v1:admin-user-issue-mcp-token", kwargs={"pk": superuser.pk}))
+
+    token = McpToken.objects.get(user=superuser)
+    assert str(token) == f"이름 없는 토큰 {str(token.id)[:8]} ({superuser.username})"

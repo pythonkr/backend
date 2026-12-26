@@ -1,4 +1,5 @@
 from admin_api.filtersets.user import UserAdminFilterSet
+from admin_api.serializers.mcp_token import McpTokenIssueAdminSerializer
 from admin_api.serializers.user import (
     OrganizationAdminSerializer,
     UserAdminPasswordChangeSerializer,
@@ -110,7 +111,7 @@ class UserAdminViewSet(
 
     @extend_schema(
         tags=[OpenAPITag.ADMIN_MCP_TOKEN],
-        request=None,
+        request=McpTokenIssueAdminSerializer,
         responses={
             status.HTTP_201_CREATED: OpenApiResponse(
                 response={"type": "object", "properties": {"token": {"type": "string"}}}
@@ -123,7 +124,9 @@ class UserAdminViewSet(
         if not user.is_superuser:
             raise ValidationError("MCP 토큰은 슈퍼유저에게만 발급할 수 있습니다.")
 
-        token = McpToken.objects.create(user=user)
+        params = McpTokenIssueAdminSerializer(data=self.request.data)
+        params.is_valid(raise_exception=True)
+        token = McpToken.objects.create(user=user, name=params.validated_data.get("name", ""))
         return response.Response(
             data={"token": McpJwtTokenSerializer.issue_for(token)},
             status=status.HTTP_201_CREATED,

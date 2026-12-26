@@ -12,9 +12,11 @@ _TOUCH_THROTTLE_SECONDS = 60
 class McpToken(BaseAbstractModel):
     user = models.ForeignKey("user.UserExt", on_delete=models.CASCADE, related_name="mcp_tokens")
     last_used_at = models.DateTimeField(null=True, blank=True)
+    name = models.CharField(max_length=100, blank=True, default="", help_text="용도 (예: 노트북 Claude)")
 
     def __str__(self) -> str:
-        return f"MCP Token<{self.user.username}({self.id})>"
+        label = self.name or f"이름 없는 토큰 {str(self.id)[:8]}"
+        return f"{label} ({self.user.username})"
 
     def touch(self) -> None:
         now = now_aware()

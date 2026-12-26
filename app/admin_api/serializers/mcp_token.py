@@ -10,4 +10,9 @@ class McpTokenAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seri
 
     class Meta:
         model = McpToken
-        fields = COMMON_ADMIN_FIELDS + ("user", "last_used_at")
+        fields = COMMON_ADMIN_FIELDS + ("user", "name", "last_used_at")
+        read_only_fields = ("last_used_at",)
+
+
+class McpTokenIssueAdminSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100, required=False, allow_blank=True, help_text="용도 (예: 노트북 Claude)")
