@@ -122,7 +122,7 @@ class UserAdminViewSet(
     def issue_mcp_token(self, *args: tuple, **kwargs: dict) -> response.Response:
         user = self.get_object()
         if not user.is_superuser:
-            raise ValidationError("MCP 토큰은 슈퍼유저에게만 발급할 수 있습니다.")
+            raise ValidationError("MCP 토큰은 최고 관리자에게만 발급할 수 있습니다.")
 
         params = McpTokenIssueAdminSerializer(data=self.request.data)
         params.is_valid(raise_exception=True)

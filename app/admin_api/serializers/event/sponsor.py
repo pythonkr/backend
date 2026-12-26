@@ -53,7 +53,7 @@ class SponsorAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
     def validate(self, attrs: dict) -> dict:
         event = attrs.get("event") or self.instance.event
         errors = {}
-        for field, label in (("tiers", "후원 등급"), ("tags", "태그")):
+        for field, label in (("tiers", "티어"), ("tags", "태그")):
             chosen = (
                 attrs[field] if field in attrs else list(getattr(self.instance, field).all()) if self.instance else []
             )

@@ -72,7 +72,7 @@ class PresentationType(BaseAbstractModel):
 class PresentationCategory(BaseAbstractModel):
     choices_select_related = ("type", "type__event")
     choices_meta_schema: ClassVar[dict] = {
-        "type": {"label": "발표 타입", "type": "string", "filter": "select"},
+        "type": {"label": "발표 유형", "type": "string", "filter": "select"},
         "event": {"label": "행사", "type": "string", "filter": "select"},
     }
 
@@ -101,7 +101,7 @@ class PresentationCategory(BaseAbstractModel):
 class Presentation(BaseAbstractModel):
     choices_select_related = ("type", "type__event")
     choices_meta_schema: ClassVar[dict] = {
-        "type": {"label": "발표 타입", "type": "string", "filter": "select"},
+        "type": {"label": "발표 유형", "type": "string", "filter": "select"},
         "event": {"label": "행사", "type": "string", "filter": "select"},
     }
 
