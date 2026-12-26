@@ -71,10 +71,24 @@ def fetch_access_token(refresh_token: str, timeout: float = 10.0) -> dict:
     )
 
 
-def fetch_token_email(access_token: str) -> str | None:
-    """토큰을 발급한 Google 계정 이메일. 확인하지 못하면 None — 이름 표시용이라 실패해도 흐름을 막지 않는다."""
+GMAIL_PROFILE_URI = "https://gmail.googleapis.com/gmail/v1/users/me/profile"
+
+
+def fetch_token_email(access_token: str, token_info: dict | None = None) -> str | None:
+    """토큰을 발급한 Google 계정 이메일. 확인하지 못하면 None — 이름 표시용이라 실패해도 흐름을 막지 않는다.
+
+    tokeninfo 는 email 범위가 있어야 이메일을 주는데, 운영 토큰은 메일 발송용이라 Gmail 프로필로 읽는다.
+    """
     try:
-        return fetch_token_info(access_token).get("email")
+        if email := (token_info if token_info is not None else fetch_token_info(access_token)).get("email"):
+            return email
+        headers = {"Authorization": f"Bearer {access_token}"}
+        return (
+            httpx_get(url=GMAIL_PROFILE_URI, headers=headers, timeout=10.0)
+            .raise_for_status()
+            .json()
+            .get("emailAddress")
+        )
     except HTTPError:
         return None
 

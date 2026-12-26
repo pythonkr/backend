@@ -75,7 +75,7 @@ class GoogleOAuth2ViewSet(viewsets.ViewSet):
             system = UserExt.get_system_user()
             GoogleOAuth2.objects.update_or_create(
                 refresh_token=credentials.refresh_token,
-                defaults={"email": email},
+                defaults={"email": email} if email else {},
                 create_defaults={"email": email, "created_by": system, "updated_by": system},
             )
             return response.Response({"detail": "Google OAuth setup completed successfully."})

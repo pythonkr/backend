@@ -11,6 +11,13 @@ from rest_framework.test import APIClient
 SERIALIZER_PATH = "admin_api.serializers.external_api.google_oauth2"
 
 
+@pytest.fixture(autouse=True)
+def no_gmail_profile_lookup():
+    # 액세스 토큰 확인이 이메일을 못 받으면 Gmail 프로필을 부르므로 네트워크를 막는다.
+    with patch("admin_api.views.external_api.google_oauth2.fetch_token_email", return_value=None) as mock:
+        yield mock
+
+
 @pytest.fixture
 def google_oauth_record(db):
     return GoogleOAuth2.objects.create(refresh_token="rt-test")  # nosec: B106
@@ -252,3 +259,31 @@ def test_oauth_redirect_stores_account_email(client):
     assert response.status_code == http.HTTPStatus.OK, response.content
     assert GoogleOAuth2.objects.get(refresh_token="rt-cb").email == "mail@pycon.kr"  # nosec: B106
     mock_email.assert_called_once_with("at-cb")
+
+
+def test_fetch_token_email_falls_back_to_gmail_profile_without_email_scope():
+    profile = type(
+        "R", (), {"raise_for_status": lambda self: self, "json": lambda self: {"emailAddress": "mail@pycon.kr"}}
+    )()
+    with (
+        patch("core.util.google_api.fetch_token_info", return_value={"scope": "https://mail.google.com/"}),
+        patch("core.util.google_api.httpx_get", return_value=profile) as mock_get,
+    ):
+        assert fetch_token_email("tok") == "mail@pycon.kr"
+    assert mock_get.call_args.kwargs["headers"] == {"Authorization": "Bearer tok"}
+
+
+@pytest.mark.django_db
+def test_access_token_reads_email_from_gmail_when_tokeninfo_has_none(
+    api_client, google_oauth_record, no_gmail_profile_lookup
+):
+    no_gmail_profile_lookup.return_value = "mail@pycon.kr"
+    with (
+        patch(f"{SERIALIZER_PATH}.fetch_access_token", return_value={"access_token": "ya29.x"}),
+        patch(f"{SERIALIZER_PATH}.fetch_token_info", return_value={}),
+    ):
+        api_client.post(reverse("v1:admin-google-oauth2-issue-access-token", kwargs={"pk": google_oauth_record.id}))
+
+    google_oauth_record.refresh_from_db()
+    assert google_oauth_record.email == "mail@pycon.kr"
+    no_gmail_profile_lookup.assert_called_once_with("ya29.x", token_info={})
