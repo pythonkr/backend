@@ -40,11 +40,17 @@ class OrderProductRelationAdminFilterSet(OrderSearchFilterSet):
     category_group_id = filters.BaseInFilter(field_name="product__category__group_id")
     event_id = filters.BaseInFilter(field_name="product__category__event_id")
     is_ticket = filters.BooleanFilter(field_name="product__category__is_ticket")
+    tag_id = filters.BaseCSVFilter(method="filter_by_tag_id", help_text="이 참가자 분류가 붙은 주문 상품")
 
     price_min = filters.NumberFilter(field_name="price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="price", lookup_expr="lte")
 
     order_id_field = "order_id"
+
+    def filter_by_tag_id(self, qs: QuerySet[OrderProductRelation], n: str, vs: list[str]) -> QuerySet:
+        # M2M join 은 행을 늘리므로 id 로 거른다.
+        tagged = OrderProductRelation.objects.filter(tags__in=vs, tags__deleted_at__isnull=True).values("pk")
+        return qs.filter(pk__in=tagged) if vs else qs
 
     @staticmethod
     def annotate(queryset: QuerySet[OrderProductRelation]) -> QuerySet[OrderProductRelation]:
@@ -77,4 +83,5 @@ class OrderProductRelationAdminFilterSet(OrderSearchFilterSet):
             "price_max",
             "id_prefix",
             "search",
+            "tag_id",
         ]

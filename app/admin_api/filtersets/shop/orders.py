@@ -74,6 +74,9 @@ class OrderAdminFilterSet(OrderSearchFilterSet):
     category_id = filters.BaseCSVFilter(method="filter_by_active_opr_category_id")
     category_group_id = filters.BaseCSVFilter(method="filter_by_active_opr_category_group_id")
     event_id = filters.BaseCSVFilter(method="filter_by_active_opr_event_id")
+    tag_id = filters.BaseCSVFilter(
+        method="filter_by_active_opr_tag_id", help_text="이 참가자 분류가 붙은 상품이 있는 주문"
+    )
 
     price_min = filters.NumberFilter(field_name="latest_price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="latest_price", lookup_expr="lte")
@@ -103,6 +106,9 @@ class OrderAdminFilterSet(OrderSearchFilterSet):
     def filter_by_active_opr_event_id(self, qs: QuerySet[Order], n: str, vs: list[str]) -> QuerySet[Order]:
         return self._filter_by_active_opr_exists(qs, product__category__event_id__in=vs) if vs else qs
 
+    def filter_by_active_opr_tag_id(self, qs: QuerySet[Order], n: str, vs: list[str]) -> QuerySet[Order]:
+        return self._filter_by_active_opr_exists(qs, tags__in=vs, tags__deleted_at__isnull=True) if vs else qs
+
     class Meta:
         model = Order
         fields = [
@@ -127,4 +133,5 @@ class OrderAdminFilterSet(OrderSearchFilterSet):
             "price_max",
             "id_prefix",
             "search",
+            "tag_id",
         ]

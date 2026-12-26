@@ -1,7 +1,10 @@
+import json
 import uuid
 
 import pytest
+from admin_api.test.helpers import OrderProductNotificationsAdminApi
 from django.urls import reverse
+from notification.models import EmailNotificationTemplate
 from rest_framework.status import (
     HTTP_200_OK,
     HTTP_201_CREATED,
@@ -183,3 +186,20 @@ def test_dry_run_on_missing_tag_is_404(api_client, order_factory):
     response = api_client.post(f"{_assign_url(uuid.uuid4())}?order_id={order.id}&dry_run=true")
 
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_order_list_and_product_notifications_filter_by_tag(api_client, speaker_tag, order_factory):
+    template = EmailNotificationTemplate.objects.create(
+        code="tag-notice", title="t", sent_from="from@example.com", data=json.dumps({"title": "t", "body": "b"})
+    )
+    tagged, _ = order_factory(status="completed"), order_factory(status="completed")
+    speaker_tag.order_product_relations.add(tagged.products.get())
+
+    orders = api_client.get(reverse("v1:admin-shop-order-list"), {"tag_id": str(speaker_tag.id)}).json()["results"]
+    preview = OrderProductNotificationsAdminApi(http_client=api_client).preview(
+        {"channel": "email", "template_id": str(template.id)}, params={"tag_id": str(speaker_tag.id)}
+    )
+
+    assert [o["id"] for o in orders] == [str(tagged.id)]
+    assert [r["key"] for r in preview.json()["recipients"]] == [str(tagged.products.get().id)]

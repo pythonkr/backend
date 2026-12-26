@@ -304,6 +304,7 @@ ORDER_FILTER_SAMPLES = {
     "price_max": "1",
     "id_prefix": "0000",
     "search": "a",
+    "tag_id": _UUID,
 }
 
 
