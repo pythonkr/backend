@@ -5,6 +5,7 @@ from traceback import format_exc
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, NotRequired, Self, TypedDict, TypeVar
 from uuid import uuid4
 
+from core.const.system import SYSTEM_USERNAME
 from core.external_apis.__interface__ import NotificationServiceInterface, SendParameters
 from core.models import BaseAbstractModel, BaseAbstractModelQuerySet
 from django.db import models, transaction
@@ -218,6 +219,10 @@ class NotificationHistoryBase(BaseAbstractModel):
     @property
     def template_code(self) -> str:
         return self.template.code if self.template_id else ""
+
+    @property
+    def is_automatic(self) -> bool:
+        return self.created_by_id is None or self.created_by.username == SYSTEM_USERNAME
 
     @property
     def sent_to_status_summary(self) -> dict[str, int]:

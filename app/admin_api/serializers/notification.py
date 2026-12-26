@@ -2,7 +2,6 @@ from json import loads as json_loads
 from typing import Any, ClassVar
 
 from core.const.serializer import COMMON_ADMIN_FIELDS
-from core.const.system import SYSTEM_USERNAME
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from django.template import TemplateSyntaxError
@@ -100,6 +99,9 @@ class NHNCloudKakaoAlimTalkNotificationHistorySentToAdminSerializer(_NotiHistory
 # ---- History --------------------------------------------------------------
 
 
+_IS_AUTOMATIC_HELP = "운영자가 아니라 시스템이 보낸 발송 (자동 메일·운영 스크립트)"
+
+
 class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
     channel: ClassVar[NotificationChannel]
 
@@ -112,6 +114,7 @@ class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializ
     template_code = serializers.CharField(read_only=True)
     template_title = serializers.CharField(source="template.title", read_only=True, default="")
     sent_to_status_summary = SummarySerializer(read_only=True)
+    is_automatic = serializers.BooleanField(read_only=True, help_text=_IS_AUTOMATIC_HELP)
 
     class Meta:
         fields = COMMON_ADMIN_FIELDS + (
@@ -122,6 +125,7 @@ class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializ
             "sent_from",
             "sent_to_list",
             "sent_to_status_summary",
+            "is_automatic",
             "is_test",
         )
 
@@ -194,9 +198,7 @@ class _NotiHistoryListAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSeri
     sent_to_status_summary = _NotiHistoryAdminSerializerBase.SummarySerializer(read_only=True)
     recipient_count = serializers.SerializerMethodField()
     first_recipient = serializers.CharField(read_only=True, allow_null=True)
-    is_automatic = serializers.SerializerMethodField(
-        help_text="운영자가 아니라 시스템이 보낸 발송 (자동 메일·운영 스크립트)"
-    )
+    is_automatic = serializers.BooleanField(read_only=True, help_text=_IS_AUTOMATIC_HELP)
 
     class Meta:
         fields = read_only_fields = COMMON_ADMIN_FIELDS + (
@@ -213,9 +215,6 @@ class _NotiHistoryListAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSeri
 
     def get_recipient_count(self, obj: NotificationHistoryBase) -> int:
         return sum(obj.sent_to_status_summary.values())
-
-    def get_is_automatic(self, obj: NotificationHistoryBase) -> bool:
-        return obj.created_by is None or obj.created_by.username == SYSTEM_USERNAME
 
 
 class EmailNotificationHistoryListAdminSerializer(_NotiHistoryListAdminSerializerBase):

@@ -951,3 +951,14 @@ def test_history_recipient_filter_does_not_inflate_counts(api_client, mixed_hist
 
     assert row["recipient_count"] == 2
     assert sum(row["sent_to_status_summary"].values()) == 2
+
+
+@pytest.mark.django_db
+def test_history_filters_by_automatic_and_detail_shows_it(api_client, mixed_histories):
+    failed, sent = mixed_histories
+    url = reverse("v1:admin-notification-email-history-list")
+
+    assert _history_ids(api_client.get(url, {"is_automatic": "true"})) == {str(sent.id)}
+    assert _history_ids(api_client.get(url, {"is_automatic": "false"})) == {str(failed.id)}
+    detail = api_client.get(reverse("v1:admin-notification-email-history-detail", kwargs={"pk": sent.id})).json()
+    assert detail["is_automatic"] is True
