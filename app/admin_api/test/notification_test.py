@@ -940,3 +940,14 @@ def test_email_preview_shows_real_sender_recipient_and_time(api_client, email_hi
 
     assert email_history.sent_from in html and "to@example.com에게" in html
     assert "2024. 9. 30." not in html
+
+
+@pytest.mark.django_db
+def test_history_recipient_filter_does_not_inflate_counts(api_client, mixed_histories):
+    failed, _ = mixed_histories
+    url = reverse("v1:admin-notification-email-history-list")
+
+    [row] = api_client.get(url, {"recipient": "@example.com", "has_failed": "true"}).json()["results"]
+
+    assert row["recipient_count"] == 2
+    assert sum(row["sent_to_status_summary"].values()) == 2

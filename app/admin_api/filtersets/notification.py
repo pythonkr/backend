@@ -13,14 +13,17 @@ class NotificationHistoryAdminFilterSet(filters.FilterSet):
     created_by__username = filters.CharFilter(field_name="created_by__username", lookup_expr="icontains")
     created_at_after = filters.IsoDateTimeFilter(field_name="created_at", lookup_expr="gte")
     created_at_before = filters.IsoDateTimeFilter(field_name="created_at", lookup_expr="lte")
-    recipient = filters.CharFilter(field_name="sent_to_list__recipient", lookup_expr="icontains", distinct=True)
+    recipient = filters.CharFilter(method="filter_recipient")
     has_failed = filters.BooleanFilter(method="filter_has_failed")
 
+    @staticmethod
+    def _has_sent_to(queryset: QuerySet, **lookups: object) -> Exists:
+        # join 으로 거르면 목록의 수신자 수 집계가 맞은 행 수만큼 불어난다.
+        return Exists(queryset.model.sent_to_class.objects.filter(history=OuterRef("pk"), **lookups))
+
+    def filter_recipient(self, queryset: QuerySet, name: str, value: str) -> QuerySet:
+        return queryset.filter(self._has_sent_to(queryset, recipient__icontains=value))
+
     def filter_has_failed(self, queryset: QuerySet, name: str, value: bool) -> QuerySet:
-        sent_to_class = queryset.model.sent_to_class
-        failed = Exists(
-            sent_to_class.objects.filter(
-                history=OuterRef("pk"), status=NotificationStatus.FAILED, deleted_at__isnull=True
-            )
-        )
+        failed = self._has_sent_to(queryset, status=NotificationStatus.FAILED, deleted_at__isnull=True)
         return queryset.filter(failed if value else ~failed)
