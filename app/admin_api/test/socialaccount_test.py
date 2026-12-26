@@ -472,3 +472,89 @@ def test_user_patch_clear_sa_with_empty_email_addresses_allowed(api_client, regu
     assert response.status_code == http.HTTPStatus.OK, response.json()
     assert SocialAccount.objects.filter(user=regular_user).count() == 0
     assert EmailAddress.objects.filter(user=regular_user).count() == 0
+
+
+# ---- 대표 이메일 ---------------------------------------------------------------
+
+
+def _addresses(user: UserExt) -> dict[str, bool]:
+    return dict(EmailAddress.objects.filter(user=user).values_list("email", "primary"))
+
+
+@pytest.mark.django_db
+def test_email_address_create_as_primary_replaces_old_primary_and_user_email(api_client, regular_user):
+    response = api_client.post(
+        reverse("v1:admin-email-address-list"),
+        data={"user": regular_user.id, "email": "new@example.com", "primary": True},
+        format="json",
+    )
+
+    assert response.status_code == http.HTTPStatus.CREATED, response.json()
+    assert _addresses(regular_user) == {"alice@example.com": False, "new@example.com": True}
+    assert UserExt.objects.get(pk=regular_user.pk).email == "new@example.com"
+
+
+@pytest.mark.django_db
+def test_email_address_create_duplicate_explains_in_korean(api_client, regular_user):
+    response = api_client.post(
+        reverse("v1:admin-email-address-list"),
+        data={"user": regular_user.id, "email": "alice@example.com"},
+        format="json",
+    )
+
+    assert response.status_code == http.HTTPStatus.BAD_REQUEST
+    assert response.json()["errors"][0]["detail"] == "이 사용자에게 이미 등록된 이메일입니다."
+
+
+@pytest.mark.django_db
+def test_user_patch_switching_primary_updates_user_email(api_client, regular_user):
+    old = EmailAddress.objects.get(user=regular_user)
+    response = api_client.patch(
+        reverse("v1:admin-user-detail", kwargs={"pk": regular_user.id}),
+        data={"email_addresses": [{"id": old.id, "email": old.email}, {"email": "new@example.com", "primary": True}]},
+        format="json",
+    )
+
+    assert response.status_code == http.HTTPStatus.OK, response.json()
+    assert _addresses(regular_user) == {"alice@example.com": False, "new@example.com": True}
+    assert response.json()["email"] == UserExt.objects.get(pk=regular_user.pk).email == "new@example.com"
+
+
+@pytest.mark.django_db
+def test_user_patch_rejects_two_primary_addresses(api_client, regular_user):
+    response = api_client.patch(
+        reverse("v1:admin-user-detail", kwargs={"pk": regular_user.id}),
+        data={
+            "email_addresses": [
+                {"email": "a@example.com", "primary": True},
+                {"email": "b@example.com", "primary": True},
+            ]
+        },
+        format="json",
+    )
+
+    assert response.status_code == http.HTTPStatus.BAD_REQUEST
+    assert _addresses(regular_user) == {"alice@example.com": True}
+
+
+@pytest.mark.django_db
+def test_user_patch_keeps_explicit_email_when_primary_is_unchanged(api_client, regular_user):
+    response = api_client.patch(
+        reverse("v1:admin-user-detail", kwargs={"pk": regular_user.id}),
+        data={"email": "typed@example.com"},
+        format="json",
+    )
+
+    assert response.status_code == http.HTTPStatus.OK, response.json()
+    assert UserExt.objects.get(pk=regular_user.pk).email == "typed@example.com"
+
+
+@pytest.mark.django_db
+def test_email_address_destroy_of_user_email_falls_back_to_remaining_address(api_client, regular_user):
+    EmailAddress.objects.create(user=regular_user, email="alt@example.com", verified=True)
+    primary = EmailAddress.objects.get(user=regular_user, email="alice@example.com")
+
+    response = api_client.delete(reverse("v1:admin-email-address-detail", kwargs={"pk": primary.id}))
+
+    assert response.status_code == http.HTTPStatus.NO_CONTENT
+    assert UserExt.objects.get(pk=regular_user.pk).email == "alt@example.com"

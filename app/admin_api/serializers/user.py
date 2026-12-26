@@ -2,7 +2,7 @@ import functools
 import typing
 
 from admin_api.serializers.socialaccount import EmailAddressNestedAdminSerializer, SocialAccountNestedAdminSerializer
-from admin_api.services.socialaccount import delete_social_accounts_and_cleanup_user_emails
+from admin_api.services.socialaccount import delete_social_accounts_and_cleanup_user_emails, keep_user_email_in_sync
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from core.const.account import generate_random_password
@@ -13,6 +13,7 @@ from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from core.serializer.nested_model_serializer import NestedFieldModelSerializer, NestedFieldSpec
 from core.serializer.read_only_serializer import ReadOnlyModelSerializer
 from core.util.thread_local import get_current_user
+from django.db import transaction
 from rest_framework import serializers
 from rest_framework.fields import empty
 from user.models import UserExt
@@ -108,6 +109,11 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
             raise serializers.ValidationError(msg)
         return value
 
+    def validate_email_addresses(self, value: list[dict]) -> list[dict]:
+        if sum(bool(item.get("primary")) for item in value) > 1:
+            raise serializers.ValidationError("대표 이메일은 하나만 지정할 수 있습니다.")
+        return value
+
     def validate_dooray_api_key(self, value: str | None) -> str | None:
         if not value or value == _DOORAY_KEY_MASK:
             return value
@@ -137,7 +143,8 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
         if dooray_api_key not in {empty, _DOORAY_KEY_MASK}:
             instance.dooray_api_key = dooray_api_key or None
 
-        return super().update(instance, validated_data)
+        with transaction.atomic(), keep_user_email_in_sync(instance):
+            return super().update(instance, validated_data)
 
     def to_representation(self, instance: UserExt) -> dict:
         data = super().to_representation(instance)
@@ -148,6 +155,11 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
     def _apply_nested_sync(self, instance: UserExt, nested_data: dict[str, list[dict] | None]) -> None:
         # SocialAccount는 delete-only — 기존 set 에서 input 에 없는 것만 삭제.
         sa_data = nested_data.pop("socialaccount_set", None)
+        # 새 대표를 저장하기 전에 기존 대표를 꺼야 사용자당 대표 하나 제약에 걸리지 않는다.
+        if any(item.get("primary") for item in nested_data.get("emailaddress_set") or []):
+            instance.emailaddress_set.filter(primary=True).update(primary=False)
+            # prefetch 된 객체는 아직 대표라 그대로 다시 저장된다.
+            getattr(instance, "_prefetched_objects_cache", {}).pop("emailaddress_set", None)
         super()._apply_nested_sync(instance, nested_data)
 
         if sa_data is None:

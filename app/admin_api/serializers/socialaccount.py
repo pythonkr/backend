@@ -1,9 +1,14 @@
+import typing
+
+from admin_api.services.socialaccount import keep_user_email_in_sync
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount, SocialApp
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from core.serializer.lowercased_email_field import LowercasedEmailField
 from core.serializer.nested_model_serializer import NestedModelSerializer
+from django.db import transaction
 from rest_framework import serializers
+from rest_framework.validators import UniqueTogetherValidator
 
 
 class SocialAppAdminSerializer(JsonSchemaSerializer, serializers.ModelSerializer):
@@ -40,6 +45,23 @@ class EmailAddressAdminSerializer(JsonSchemaSerializer, serializers.ModelSeriali
         model = EmailAddress
         fields = ("id", "user", "email", "verified", "primary", "str_repr")
         extra_kwargs = {"id": {"read_only": True}}
+        # 사용자당 대표 하나 제약은 save() 에서 기존 대표를 꺼서 지키므로 자동 검증에서 뺀다.
+        validators = [
+            UniqueTogetherValidator(
+                queryset=EmailAddress.objects.all(),
+                fields=("user", "email"),
+                message="이 사용자에게 이미 등록된 이메일입니다.",
+            )
+        ]
+
+    def save(self, **kwargs: typing.Any) -> EmailAddress:
+        user = self.validated_data.get("user") or self.instance.user
+        with transaction.atomic(), keep_user_email_in_sync(user):
+            if self.validated_data.get("primary"):
+                user.emailaddress_set.filter(primary=True).exclude(pk=getattr(self.instance, "pk", None)).update(
+                    primary=False
+                )
+            return super().save(**kwargs)
 
 
 class EmailAddressNestedAdminSerializer(JsonSchemaSerializer, NestedModelSerializer):
