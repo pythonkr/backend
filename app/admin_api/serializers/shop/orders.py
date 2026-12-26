@@ -1,16 +1,17 @@
+from dataclasses import replace
 from functools import cached_property
 from hashlib import sha256
 from json import dumps as json_dumps
 from typing import Any
 
-from admin_api.serializers.notification import HISTORY_ADMIN_SERIALIZER_BY_CHANNEL
+from admin_api.serializers.notification import HISTORY_ADMIN_SERIALIZER_BY_CHANNEL, OWN_CONTACT_MISSING_MESSAGE
 from core.const.serializer import COMMON_ADMIN_FIELDS
 from core.exception_handler import ConflictError
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from django.core.serializers.json import DjangoJSONEncoder
 from notification.channels import NotificationChannel
-from notification.recipients import RecipientRow, ResolvedRecipients, SkipCode, resolve_recipients
+from notification.recipients import RecipientRow, ResolvedRecipients, SkipCode, get_own_contact, resolve_recipients
 from rest_framework import serializers
 from shop.order.models import (
     CustomerInfo,
@@ -233,6 +234,9 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
     )
     include_refunded = serializers.BooleanField(default=False)
     preview_token = serializers.CharField(required=False)
+    test_send = serializers.BooleanField(
+        default=False, help_text="첫 대상의 내용으로 운영진 본인에게만 한 건 보낸다 (preview_token 불필요)"
+    )
 
     def validate_channel(self, value: str) -> NotificationChannel:
         return NotificationChannel(value)
@@ -318,7 +322,12 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
     def build_send_response(self) -> serializers.Serializer:
         if not (rows := self._resolved.recipients):
             raise serializers.ValidationError(self.empty_recipients_message)
-        if self.validated_data.get("preview_token", self._preview_token) != self._preview_token:
+        channel: NotificationChannel = self.validated_data["channel"]
+        if is_test := self.validated_data["test_send"]:
+            if not (own := get_own_contact(channel, self.context["request"].user)):
+                raise serializers.ValidationError({"test_send": OWN_CONTACT_MISSING_MESSAGE[channel]})
+            rows = [replace(rows[0], recipient=own, dedupe_key="")]
+        elif self.validated_data.get("preview_token", self._preview_token) != self._preview_token:
             raise ConflictError("미리보기 이후 발송 대상이나 내용이 바뀌었습니다. 다시 미리보기해 주세요.")
         if missing := [
             {"recipient": r.recipient, "missing_variables": r.missing_variables} for r in rows if r.missing_variables
@@ -332,10 +341,10 @@ class OrderSendNotificationSerializer(JsonSchemaSerializer, serializers.Serializ
             raise serializers.ValidationError({"conflicting_context_variables": conflicting})
 
         # create_for_recipients (DB write) + history.send() (Celery dispatch on commit).
-        channel: NotificationChannel = self.validated_data["channel"]
         history = channel.history_class.objects.create_for_recipients(
             template=self.validated_data["template"],
             recipients=[r.to_recipient() for r in rows],
+            is_test=is_test,
         )
         history.send()
         return HISTORY_ADMIN_SERIALIZER_BY_CHANNEL[channel](

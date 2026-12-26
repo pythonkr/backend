@@ -886,3 +886,44 @@ def test_auto_send_template_is_marked_and_protected(api_client, auto_template, e
     assert api_client.delete(detail).status_code == http.HTTPStatus.BAD_REQUEST
     auto_template.refresh_from_db()
     assert (auto_template.code, auto_template.deleted_at) == ("modification_audit_approved", None)
+
+
+# ---- 시험 발송 ---------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_test_send_goes_only_to_own_contact(api_client, superuser, email_template):
+    url = reverse("v1:admin-notification-email-history-list")
+    payload = {"template": str(email_template.id), "is_test": True}
+    context = {"name": "길동", "recipient": "x"}
+
+    mine = api_client.post(
+        url, {**payload, "sent_to_list": [{"recipient": superuser.email, "context": context}]}, format="json"
+    )
+    others = api_client.post(
+        url, {**payload, "sent_to_list": [{"recipient": "a@example.com", "context": context}]}, format="json"
+    )
+
+    assert mine.status_code == http.HTTPStatus.CREATED and mine.json()["is_test"] is True
+    assert others.status_code == http.HTTPStatus.BAD_REQUEST
+    [row] = api_client.get(url).json()["results"]
+    assert row["is_test"] is True
+
+
+@pytest.mark.django_db
+def test_sms_test_send_needs_phone_on_account(api_client, superuser, sms_template):
+    url = reverse("v1:admin-notification-sms-history-list")
+    payload = {
+        "template": str(sms_template.id),
+        "is_test": True,
+        "sent_to_list": [{"recipient": "01012345678", "context": {"name": "a"}}],
+    }
+
+    assert (
+        api_client.post(url, payload, format="json").json()["errors"][0]["detail"]
+        == "계정에 휴대폰 번호를 먼저 등록해 주세요."
+    )
+
+    superuser.phone = "01012345678"
+    superuser.save(update_fields=["phone"])
+    assert api_client.post(url, payload, format="json").status_code == http.HTTPStatus.CREATED

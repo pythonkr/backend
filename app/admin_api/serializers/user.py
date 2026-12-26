@@ -14,6 +14,8 @@ from core.serializer.nested_model_serializer import NestedFieldModelSerializer, 
 from core.serializer.read_only_serializer import ReadOnlyModelSerializer
 from core.util.thread_local import get_current_user
 from django.db import transaction
+from notification.channels import NotificationChannel
+from notification.recipients import get_recipient_error, normalize_recipient
 from rest_framework import serializers
 from rest_framework.fields import empty
 from user.models import UserExt
@@ -40,6 +42,7 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
             "image",
             "nickname_ko",
             "nickname_en",
+            "phone",
             "is_superuser",
             "str_repr",
             "date_joined",
@@ -108,6 +111,14 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
             msg = f"존재하지 않거나 이 유저의 것이 아닌 SocialAccount id: {sorted(map(str, unknown))}"
             raise serializers.ValidationError(msg)
         return value
+
+    def validate_phone(self, value: str | None) -> str | None:
+        if not value:
+            return None
+        phone = normalize_recipient(NotificationChannel.NHN_CLOUD_SMS, value)
+        if get_recipient_error(NotificationChannel.NHN_CLOUD_SMS, phone):
+            raise serializers.ValidationError("문자를 받을 수 있는 국내 휴대폰 번호를 입력해 주세요.")
+        return phone
 
     def validate_email_addresses(self, value: list[dict]) -> list[dict]:
         if sum(bool(item.get("primary")) for item in value) > 1:

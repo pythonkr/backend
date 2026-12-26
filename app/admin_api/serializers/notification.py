@@ -27,8 +27,14 @@ from notification.models.base import (
     NotificationTemplateBase,
     UnhandledVariableHandling,
 )
-from notification.recipients import get_recipient_error, get_recipient_identity, normalize_recipient
+from notification.recipients import get_own_contact, get_recipient_error, get_recipient_identity, normalize_recipient
 from rest_framework import serializers
+
+OWN_CONTACT_MISSING_MESSAGE = {
+    NotificationChannel.EMAIL: "계정에 이메일이 없어 시험 발송을 받을 수 없습니다.",
+    NotificationChannel.NHN_CLOUD_SMS: "계정에 휴대폰 번호를 먼저 등록해 주세요.",
+    NotificationChannel.NHN_CLOUD_KAKAO_ALIMTALK: "계정에 휴대폰 번호를 먼저 등록해 주세요.",
+}
 
 
 def is_auto_send_template(template: NotificationTemplateBase) -> bool:
@@ -118,6 +124,7 @@ class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializ
             "sent_from",
             "sent_to_list",
             "sent_to_status_summary",
+            "is_test",
         )
 
     def validate_template_data(self, value: str) -> str:
@@ -155,12 +162,22 @@ class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializ
 
         if any(errors):
             raise serializers.ValidationError({"sent_to_list": errors})
+        if attrs.get("is_test"):
+            self._validate_test_recipients(attrs["sent_to_list"])
         return attrs
+
+    def _validate_test_recipients(self, sent_to_list: list[dict[str, Any]]) -> None:
+        # 시험 발송 표시는 실제 대상에게 보낸 발송을 가리지 않도록 본인 연락처로만 허용한다.
+        if not (own := get_own_contact(self.channel, self.context["request"].user)):
+            raise serializers.ValidationError({"is_test": [OWN_CONTACT_MISSING_MESSAGE[self.channel]]})
+        if any(get_recipient_identity(s["recipient"]) != get_recipient_identity(own) for s in sent_to_list):
+            raise serializers.ValidationError({"is_test": ["시험 발송은 본인 연락처로만 보낼 수 있습니다."]})
 
     def create(self, validated_data: dict[str, Any]) -> NotificationHistoryBase:
         history = self.Meta.model.objects.create_for_recipients(
             template=self._get_template(validated_data),
             recipients=validated_data["sent_to_list"],
+            is_test=validated_data.get("is_test", False),
         )
         history.send()
         return self.Meta.model.objects.prefetch_sent_to_list().get(pk=history.pk)
@@ -194,6 +211,7 @@ class _NotiHistoryListAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSeri
             "recipient_count",
             "first_recipient",
             "is_automatic",
+            "is_test",
         )
 
     def get_is_automatic(self, obj: NotificationHistoryBase) -> bool:

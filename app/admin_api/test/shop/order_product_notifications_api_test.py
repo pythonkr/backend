@@ -579,3 +579,19 @@ def test_opr_notification_preview_accepts_every_filter(api_client, opr_email_tem
     )
 
     assert response.status_code == HTTP_200_OK
+
+
+@pytest.mark.django_db
+def test_opr_test_send_sends_first_target_to_own_email_without_preview(
+    api_client, superuser, opr_email_template, two_ticket_order
+):
+    response = OrderProductNotificationsAdminApi(http_client=api_client).send(
+        {"channel": "email", "template_id": str(opr_email_template.id), "test_send": True, "preview_token": "stale"}
+    )
+
+    assert response.status_code == HTTP_201_CREATED, response.json()
+    history = EmailNotificationHistory.objects.get(id=response.json()["id"])
+    sent_to = history.sent_to_list.get()
+    assert (history.is_test, sent_to.recipient) == (True, superuser.email)
+    first = two_ticket_order.products.order_by("created_at").first()
+    assert sent_to.context["scancode_url"] == urljoin(settings.BACKEND_DOMAIN, first.scancode_path)

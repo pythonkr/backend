@@ -54,6 +54,12 @@ def get_recipient_error(channel: NotificationChannel, recipient: str) -> str | N
     return None
 
 
+def get_own_contact(channel: NotificationChannel, user: object) -> str:
+    """시험 발송을 받을 운영진 본인의 연락처. 문자·알림톡은 계정에 저장한 휴대폰 번호를 쓴다."""
+    raw = getattr(user, "email" if channel is NotificationChannel.EMAIL else "phone", None) or ""
+    return normalize_recipient(channel, raw)
+
+
 @dataclass
 class RecipientRow:
     key: str

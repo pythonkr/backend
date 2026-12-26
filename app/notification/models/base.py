@@ -173,7 +173,9 @@ class NotificationHistoryQuerySet(BaseAbstractModelQuerySet, Generic[THistory, T
         return self.prefetch_related(models.Prefetch("sent_to_list", queryset=sent_to_qs))
 
     @transaction.atomic
-    def create_for_recipients(self, *, template: TTemplate, recipients: list[Recipient]) -> THistory:
+    def create_for_recipients(
+        self, *, template: TTemplate, recipients: list[Recipient], is_test: bool = False
+    ) -> THistory:
         # template은 항상 필수. templateless 발송 시 호출자가 unsaved 인스턴스를 구성해 전달.
         # 저장된 template만 FK로 연결, snapshot은 template.data/sent_from에서 추출.
         if not template.data or not template.sent_from:
@@ -184,6 +186,7 @@ class NotificationHistoryQuerySet(BaseAbstractModelQuerySet, Generic[THistory, T
             template=None if template._state.adding else template,
             template_data=template.data,
             sent_from=template.sent_from,
+            is_test=is_test,
         )
 
         sent_to_class = self.model.sent_to_class
@@ -198,6 +201,7 @@ class NotificationHistoryBase(BaseAbstractModel):
     sent_to_class: ClassVar[type["NotificationHistorySentToBase"]]
     template_data = models.TextField()
     sent_from = models.CharField(max_length=256)
+    is_test = models.BooleanField(default=False, help_text="운영진 본인에게 보낸 시험 발송")
 
     sent_to_list: "RelatedManager[NotificationHistorySentToBase]"
 

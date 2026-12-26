@@ -41,3 +41,23 @@ def test_user_selectables_offer_only_active_users(api_client, inactive_user):
 
     assert response.status_code == http.HTTPStatus.OK
     assert str(inactive_user.pk) not in {choice["const"] for choice in response.json()["results"]}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("value", "expected"), [("+82 10-1234-5678", "01012345678"), ("", None)])
+def test_admin_can_store_own_phone_for_test_sends(api_client, superuser, value, expected):
+    response = api_client.patch(
+        reverse("v1:admin-user-detail", kwargs={"pk": superuser.pk}), {"phone": value}, format="json"
+    )
+
+    assert response.status_code == http.HTTPStatus.OK, response.json()
+    assert UserExt.objects.get(pk=superuser.pk).phone == expected
+
+
+@pytest.mark.django_db
+def test_admin_phone_rejects_foreign_or_invalid_numbers(api_client, superuser):
+    for value in ("+886912345678", "1234"):
+        response = api_client.patch(
+            reverse("v1:admin-user-detail", kwargs={"pk": superuser.pk}), {"phone": value}, format="json"
+        )
+        assert response.status_code == http.HTTPStatus.BAD_REQUEST

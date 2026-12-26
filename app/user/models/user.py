@@ -73,6 +73,8 @@ class UserExt(ScanCodeMixin, AbstractUser):
 
     image = models.ForeignKey("file.PublicFile", on_delete=models.PROTECT, null=True, blank=True)
     nickname = models.CharField(max_length=128, null=True, blank=True)
+    # 운영진이 알림을 시험 발송할 때 받는 번호. 참가자 연락처는 주문의 고객·참가자 정보에 있다.
+    phone = models.CharField(max_length=20, null=True, blank=True)
     unique_id = models.UUIDField(unique=True, editable=False, null=False, blank=False, default=uuid4)
 
     merged_to = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="merged_from")
