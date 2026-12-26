@@ -4,6 +4,7 @@ from core.const.google_api import GOOGLE_OAUTH2_AUTH_URI, GOOGLE_OAUTH2_TOKEN_IN
 from django.conf import settings
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
+from httpx import HTTPError
 from httpx import get as httpx_get
 from httpx import post as httpx_post
 from rest_framework.reverse import reverse
@@ -68,6 +69,14 @@ def fetch_access_token(refresh_token: str, timeout: float = 10.0) -> dict:
         .raise_for_status()
         .json()
     )
+
+
+def fetch_token_email(access_token: str) -> str | None:
+    """토큰을 발급한 Google 계정 이메일. 확인하지 못하면 None — 이름 표시용이라 실패해도 흐름을 막지 않는다."""
+    try:
+        return fetch_token_info(access_token).get("email")
+    except HTTPError:
+        return None
 
 
 def fetch_token_info(access_token: str, timeout: float = 10.0) -> dict:

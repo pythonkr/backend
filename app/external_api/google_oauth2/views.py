@@ -1,7 +1,7 @@
 from logging import getLogger
 from traceback import format_exception
 
-from core.util.google_api import create_authorization_url, create_oauth_flow, fetch_credentials
+from core.util.google_api import create_authorization_url, create_oauth_flow, fetch_credentials, fetch_token_email
 from django.shortcuts import redirect
 from drf_standardized_errors.openapi_serializers import (
     ErrorCode500Enum,
@@ -70,9 +70,14 @@ class GoogleOAuth2ViewSet(viewsets.ViewSet):
         flow.code_verifier = request.session.pop("google_oauth2_code_verifier", None)
 
         try:
-            refresh_token = fetch_credentials(flow, code).refresh_token
+            credentials = fetch_credentials(flow, code)
+            email = fetch_token_email(credentials.token)
             system = UserExt.get_system_user()
-            GoogleOAuth2.objects.get_or_create(refresh_token=refresh_token, created_by=system, updated_by=system)
+            GoogleOAuth2.objects.update_or_create(
+                refresh_token=credentials.refresh_token,
+                defaults={"email": email},
+                create_defaults={"email": email, "created_by": system, "updated_by": system},
+            )
             return response.Response({"detail": "Google OAuth setup completed successfully."})
         except Exception as e:
             logger.error(f"Failed to fetch Google OAuth2 credentials: {e}", exc_info=e)

@@ -3,7 +3,7 @@ from logging import getLogger
 from core.const.serializer import COMMON_ADMIN_FIELDS
 from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
-from core.util.google_api import fetch_access_token, fetch_token_info
+from core.util.google_api import fetch_access_token, fetch_token_email, fetch_token_info
 from external_api.google_oauth2.models import GoogleOAuth2
 from httpx import HTTPError
 from rest_framework import serializers
@@ -14,16 +14,23 @@ logger = getLogger(__name__)
 class GoogleOAuth2AdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
     class Meta:
         model = GoogleOAuth2
-        fields = COMMON_ADMIN_FIELDS + ("refresh_token",)
+        fields = COMMON_ADMIN_FIELDS + ("refresh_token", "email")
+        read_only_fields = ("email",)
 
     def validate_refresh_token(self, value: str) -> str:
         if self.instance and self.instance.refresh_token == value:
             return value
         try:
-            fetch_access_token(value)
+            token_payload = fetch_access_token(value)
         except HTTPError as e:
             raise serializers.ValidationError(f"Refresh token is invalid: {e}") from e
+        self._email = fetch_token_email(token_payload["access_token"])
         return value
+
+    def save(self, **kwargs: object) -> GoogleOAuth2:
+        if hasattr(self, "_email"):
+            kwargs["email"] = self._email
+        return super().save(**kwargs)
 
 
 class GoogleOAuth2AdminAccessTokenSerializer(serializers.Serializer):
