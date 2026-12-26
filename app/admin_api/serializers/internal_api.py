@@ -14,6 +14,8 @@ class RegistrationDeskConfigAdminSerializer(BaseAbstractSerializer, JsonSchemaSe
     categories = serializers.PrimaryKeyRelatedField(
         many=True, allow_empty=False, queryset=Category.objects.filter_active()
     )
+    start_date = serializers.DateField(required=False, allow_null=True, help_text="비우면 제한 없음")
+    end_date = serializers.DateField(required=False, allow_null=True, help_text="비우면 제한 없음")
 
     class Meta:
         model = RegistrationDeskConfig
@@ -32,7 +34,10 @@ class RegistrationDeskConfigAdminSerializer(BaseAbstractSerializer, JsonSchemaSe
             ("start_date", RegistrationDeskConfig.DEFAULT_START_DATE),
             ("end_date", RegistrationDeskConfig.DEFAULT_END_DATE),
         ):
-            if merged.get(field) is None:
+            # 명시적으로 비우면 제한 없음(기본값)으로 되돌린다.
+            if field in attrs and attrs[field] is None:
+                attrs[field] = merged[field] = fallback
+            elif merged.get(field) is None:
                 merged[field] = getattr(self.instance, field, None) or fallback
 
         start, end = merged["start_date"], merged["end_date"]

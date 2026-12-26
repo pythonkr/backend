@@ -249,3 +249,15 @@ def test_config_overlapping_period_ignores_soft_deleted(event):
     RegistrationDeskConfig.objects.create(
         name="Day 1 재등록", event=event, start_date=date(2026, 8, 15), end_date=date(2026, 8, 16)
     )
+
+
+@pytest.mark.django_db
+def test_config_period_can_be_cleared_back_to_unlimited(api_client, day1_config):
+    response = api_client.patch(_detail_url(day1_config.pk), {"start_date": None, "end_date": None}, format="json")
+
+    assert response.status_code == 200, response.json()
+    day1_config.refresh_from_db()
+    assert (day1_config.start_date, day1_config.end_date) == (
+        RegistrationDeskConfig.DEFAULT_START_DATE,
+        RegistrationDeskConfig.DEFAULT_END_DATE,
+    )
