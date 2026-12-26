@@ -29,10 +29,12 @@ def _raise_unless_overridden(reason: str | None, context: dict) -> None:
         return
     if reason in _REFUND_DATE_OVERRIDABLE_REASONS and not context.get("check_refundable_date", True):
         return
-    # 가져온 주문은 어드민 밖에서 결제돼 취소할 PG 거래가 없다.
-    if reason == NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST and context.get("allow_without_pg"):
-        return
     raise serializers.ValidationError(reason)
+
+
+def _without_pg(context: dict) -> bool:
+    # 가져온 주문은 어드민 밖에서 결제돼 취소할 PG 거래가 없다. PortOne ID 검사만 건너뛰고 나머지는 그대로 본다.
+    return bool(context.get("allow_without_pg"))
 
 
 def _check_totp(context: dict, totp_value: str | None) -> None:
@@ -92,7 +94,10 @@ class OrderTotalRefundSerializer(serializers.ModelSerializer):
     def validate(self, attrs: OrderTotalRefundSerializerAttributeType) -> OrderTotalRefundSerializerAttributeType:
         _check_totp(self.context, attrs.get("totp"))
 
-        _raise_unless_overridden(typing.cast(Order, self.instance).not_fully_refundable_reason, self.context)
+        order = typing.cast(Order, self.instance)
+        _raise_unless_overridden(
+            order.find_not_fully_refundable_reason(without_pg=_without_pg(self.context)), self.context
+        )
 
         return attrs
 
@@ -105,7 +110,9 @@ class OrderTotalRefundSerializer(serializers.ModelSerializer):
 
         # validate() 가 lock 전 stale 상태를 봤을 수 있어 lock 후 invariant 재검사.
         order = typing.cast(Order, self.instance)
-        _raise_unless_overridden(order.not_fully_refundable_reason, self.context)
+        _raise_unless_overridden(
+            order.find_not_fully_refundable_reason(without_pg=_without_pg(self.context)), self.context
+        )
 
         # 무료·가져온 주문은 취소할 PG 거래가 없어 상태만 정리한다.
         if self.expected_refund_price > 0 and order.latest_imp_id:
@@ -162,7 +169,8 @@ class OrderProductRefundSerializer(serializers.ModelSerializer):
     def validate(self, attrs: OrderProductRefundSerializerAttributeType) -> OrderProductRefundSerializerAttributeType:
         _check_totp(self.context, attrs.get("totp"))
 
-        _raise_unless_overridden(typing.cast(OrderProductRelation, self.instance).not_refundable_reason, self.context)
+        opr = typing.cast(OrderProductRelation, self.instance)
+        _raise_unless_overridden(opr.find_not_refundable_reason(without_pg=_without_pg(self.context)), self.context)
 
         return attrs
 
@@ -174,7 +182,9 @@ class OrderProductRefundSerializer(serializers.ModelSerializer):
         order_product_rel.refresh_from_db()
 
         # validate() 가 lock 전 stale 상태를 봤을 수 있어 lock 후 invariant 재검사.
-        _raise_unless_overridden(order_product_rel.not_refundable_reason, self.context)
+        _raise_unless_overridden(
+            order_product_rel.find_not_refundable_reason(without_pg=_without_pg(self.context)), self.context
+        )
 
         refund_request_price = order_product_rel.price + order_product_rel.donation_price
         before_leftover_price = order.current_paid_price

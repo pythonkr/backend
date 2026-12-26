@@ -8,6 +8,7 @@ import yaml
 from admin_api.serializers.shop.orders import OrderAdminSerializer, OrderListAdminSerializer
 from admin_api.test.helpers import OrdersAdminApi
 from admin_api.views.shop.orders import OrderAdminViewSet
+from core.const.shop_error_messages import NotRefundableErrorMessages
 from freezegun import freeze_time
 from model_bakery import baker
 from rest_framework import serializers
@@ -722,3 +723,17 @@ def test_admin_order_detail_shows_refund_deadline_per_product(api_client, order_
     assert body["products"][0]["product"]["refundable_ends_at"] == serializers.DateTimeField().to_representation(
         product.refundable_ends_at
     )
+
+
+@pytest.mark.django_db
+def test_admin_refund_of_imported_order_still_checks_paid_price(
+    api_client, mock_portone_req_cancel_payment, order_factory
+):
+    order = order_factory(status="completed", imp_id=None)
+    order.payment_histories.update(price=1)
+
+    response = OrdersAdminApi(http_client=api_client).refund(order.id)
+
+    assert response.status_code == HTTP_400_BAD_REQUEST
+    assert response.json()["errors"][0]["detail"] == NotRefundableErrorMessages.ORDER_REFUND_TARGET_PRICE_IS_MISMATCH
+    assert not order.payment_histories.filter(status=PaymentHistoryStatus.refunded).exists()

@@ -297,6 +297,9 @@ class Order(PaymentPreparationMixin, ScanCodeMixin, BaseAbstractModel):
 
     @property
     def not_fully_refundable_reason(self) -> str | None:
+        return self.find_not_fully_refundable_reason()
+
+    def find_not_fully_refundable_reason(self, *, without_pg: bool = False) -> str | None:
         """
         주문 전체의 환불이 불가능한 사유를 반환합니다.
         만약 환불이 가능하다면 None을 반환합니다.
@@ -333,7 +336,7 @@ class Order(PaymentPreparationMixin, ScanCodeMixin, BaseAbstractModel):
             return NotRefundableErrorMessages.ORDER_REFUNDABLE_PRODUCT_NOT_FOUND
 
         expected_refund_price = sum(rel.price + rel.donation_price for rel in refund_target_product_relations)
-        if expected_refund_price > 0 and not self.latest_imp_id:
+        if expected_refund_price > 0 and not self.latest_imp_id and not without_pg:
             return NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST
         if self.current_paid_price != expected_refund_price:
             return NotRefundableErrorMessages.ORDER_REFUND_TARGET_PRICE_IS_MISMATCH
@@ -430,6 +433,9 @@ class OrderProductRelation(ScanCodeMixin, IssuableMixin, BaseAbstractModel):
 
     @property
     def not_refundable_reason(self) -> str | None:
+        return self.find_not_refundable_reason()
+
+    def find_not_refundable_reason(self, *, without_pg: bool = False) -> str | None:
         """
         상품 환불이 불가능한 사유를 반환합니다.
         만약 환불이 가능하다면 None을 반환합니다.
@@ -453,7 +459,7 @@ class OrderProductRelation(ScanCodeMixin, IssuableMixin, BaseAbstractModel):
             return NotRefundableErrorMessages.ORDER_NOT_REFUNDABLE_STATUS
         if self.status != OrderProductRelation.OrderProductStatus.paid:
             return NotRefundableErrorMessages.PRODUCT_STATUS_IS_NOT_PAID
-        if (self.price + self.donation_price) > 0 and not order.latest_imp_id:
+        if (self.price + self.donation_price) > 0 and not order.latest_imp_id and not without_pg:
             return NotRefundableErrorMessages.ORDER_IMP_ID_NOT_EXIST
 
         refundable_ends_at = typing.cast(Product, self.product).refundable_ends_at
