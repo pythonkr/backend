@@ -26,7 +26,8 @@ _CREDENTIAL_HEADERS = frozenset(
         "x-session-token",
     }
 )
-_PASSWORD_FIELD = re.compile("passw", re.IGNORECASE)
+_CREDENTIAL_PARAMS = frozenset({"code", "otp", "token"})
+_CREDENTIAL_BODY = re.compile("passw|(id|access|refresh)_token", re.IGNORECASE)
 
 
 def get_request_log_data(request: HttpRequest | Request) -> dict[str, str | dict]:
@@ -35,8 +36,8 @@ def get_request_log_data(request: HttpRequest | Request) -> dict[str, str | dict
         body = request.data if isinstance(request, Request) else request.body.decode("utf-8", "ignore")
     except RawPostDataException:
         body = "Request body is not readable."
-    if _PASSWORD_FIELD.search(str(body)):
-        body = "Request body is filtered out as it contains a password."
+    if _CREDENTIAL_BODY.search(str(body)):
+        body = "Request body is filtered out as it contains credentials."
 
     user = None
     if request.user.is_authenticated:
@@ -46,7 +47,7 @@ def get_request_log_data(request: HttpRequest | Request) -> dict[str, str | dict
         "method": request.method,
         "path": request.path,
         "user": user,
-        "query_params": request.GET,
+        "query_params": {k: "***" if k in _CREDENTIAL_PARAMS else v for k, v in request.GET.items()},
         "headers": {k: "***" if k.lower() in _CREDENTIAL_HEADERS else v for k, v in request.headers.items()},
         "body": body,
     }

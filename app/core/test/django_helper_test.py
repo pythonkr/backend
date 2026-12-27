@@ -55,9 +55,17 @@ def test_get_request_log_data_masks_credential_headers(post, name):
     assert headers["User-Agent"] == "curl"
 
 
-@pytest.mark.parametrize("body", ['{"password1": "SENSITIVE"}', "newPassword=SENSITIVE"])
-def test_get_request_log_data_drops_body_with_password(post, body):
+@pytest.mark.parametrize(
+    "body", ['{"password1": "SENSITIVE"}', "newPassword=SENSITIVE", '{"token": {"id_token": "SENSITIVE"}}']
+)
+def test_get_request_log_data_drops_body_with_credentials(post, body):
     assert "SENSITIVE" not in str(post(body, content_type="application/json"))
+
+
+def test_get_request_log_data_masks_credential_query_params(post):
+    query_params = post({}, query_params={"code": "SENSITIVE", "state": "s"})["query_params"]
+
+    assert query_params == {"code": "***", "state": "s"}
 
 
 def test_get_request_log_data_keeps_payment_webhook_body(post):

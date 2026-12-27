@@ -1,5 +1,6 @@
 import datetime
 import logging
+import re
 import traceback
 import types
 import typing
@@ -11,6 +12,13 @@ ExcInfoType: typing.TypeAlias = tuple[type[BaseException] | None, BaseException 
 
 DEFAULT_SLACK_LOG_FORMAT = "[%(levelname)s]\t%(asctime)s.%(msecs)dZ\t%(levelno)s\t%(message)s\n"
 DEFAULT_SLACK_DATE_FORMAT = "%Y-%m-%dT%H:%M:%S"
+
+# 비밀번호 재설정·이메일 인증 키와 소셜 로그인 코드는 주소에 들어 있다.
+_URL_CREDENTIAL = re.compile(r"(/(?:reset/key|email/confirm)/|[?&](?:code|otp|token)=)[^/?&#\s\"'`]+")
+
+
+def _mask_url_credentials(text: str) -> str:
+    return _URL_CREDENTIAL.sub(r"\1***", text)
 
 
 class SlackJsonFormatter(logging.Formatter):
@@ -51,7 +59,7 @@ class SlackJsonFormatter(logging.Formatter):
         return blocks.SlackSectionParentBlock(
             text=blocks.SlackCodeChildBlock(
                 title=f"Traceback<{exc_type.__name__}>",
-                text="\n".join(traceback.format_exception(exc_value)),
+                text=_mask_url_credentials("\n".join(traceback.format_exception(exc_value))),
             )
         )
 
@@ -70,7 +78,9 @@ class SlackJsonFormatter(logging.Formatter):
         slack_block = blocks.SlackBlocks(
             blocks=[
                 blocks.SlackHeaderParentBlock(text=blocks.SlackPlainTextChildBlock(text=header_text)),
-                blocks.SlackSectionParentBlock(text=blocks.SlackPlainTextChildBlock(text=record.message)),
+                blocks.SlackSectionParentBlock(
+                    text=blocks.SlackPlainTextChildBlock(text=_mask_url_credentials(record.message))
+                ),
                 blocks.SlackSectionParentBlock(
                     fields=[
                         blocks.SlackCodeChildBlock(title="Timestamp", text=time_text),
@@ -81,7 +91,9 @@ class SlackJsonFormatter(logging.Formatter):
         if extra_data := record.__dict__.get("data"):
             for key, value in extra_data.items():
                 text = str(value) if isinstance(value, (str, int, float, bool)) else default_json_dumps(value)
-                block = blocks.SlackSectionParentBlock(text=blocks.SlackCodeChildBlock(title=key, text=text))
+                block = blocks.SlackSectionParentBlock(
+                    text=blocks.SlackCodeChildBlock(title=key, text=_mask_url_credentials(text))
+                )
                 slack_block.blocks.append(block)
         if record.exc_info:
             slack_block.blocks.append(self.formatException(record.exc_info))
