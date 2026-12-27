@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 from allauth.account.models import EmailAddress
@@ -15,7 +15,7 @@ def _email_state(user: UserExt) -> tuple[tuple[int, str] | None, set[str]]:
 
 
 @contextmanager
-def keep_user_email_in_sync(user: UserExt) -> Iterator[None]:
+def keep_user_email_in_sync(user: UserExt) -> Generator[None]:
     """대표 이메일이 바뀔 때만 User.email 을 맞춘다 — 같은 요청에서 운영자가 직접 고친 값을 덮어쓰지 않도록."""
     with transaction.atomic():
         primary_before, emails_before = _email_state(user)
