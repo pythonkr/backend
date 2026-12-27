@@ -28,14 +28,15 @@ from notification.models.base import (
 )
 from notification.recipients import get_own_contact, get_recipient_error, get_recipient_identity, normalize_recipient
 from rest_framework import serializers
+from user.models import UserExt
 
 
-def require_own_contact(channel: NotificationChannel, user: object, field: str) -> str:
+def require_own_contact(channel: NotificationChannel, user: UserExt, field: str) -> str:
     if own := get_own_contact(channel, user):
         return own
     if channel is NotificationChannel.EMAIL:
-        raise serializers.ValidationError({field: ["계정에 이메일이 없어 시험 발송을 받을 수 없습니다."]})
-    raise serializers.ValidationError({field: ["계정에 휴대폰 번호를 먼저 등록해 주세요."]})
+        raise serializers.ValidationError({field: "계정에 이메일이 없어 시험 발송을 받을 수 없습니다."})
+    raise serializers.ValidationError({field: "계정에 휴대폰 번호를 먼저 등록해 주세요."})
 
 
 def _validate_template_data(value: str, template_class: type[NotificationTemplateBase]) -> str:
@@ -172,7 +173,7 @@ class _NotiHistoryAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSerializ
         # 시험 발송 표시는 실제 대상에게 보낸 발송을 가리지 않도록 본인 연락처로만 허용한다.
         own = require_own_contact(self.channel, self.context["request"].user, "is_test")
         if any(get_recipient_identity(s["recipient"]) != get_recipient_identity(own) for s in sent_to_list):
-            raise serializers.ValidationError({"is_test": ["시험 발송은 본인 연락처로만 보낼 수 있습니다."]})
+            raise serializers.ValidationError({"is_test": "시험 발송은 본인 연락처로만 보낼 수 있습니다."})
 
     def create(self, validated_data: dict[str, Any]) -> NotificationHistoryBase:
         history = self.Meta.model.objects.create_for_recipients(

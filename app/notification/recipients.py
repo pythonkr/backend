@@ -9,6 +9,7 @@ from django.core.validators import validate_email
 from django.db import models
 from notification.channels import NotificationChannel
 from notification.models.base import Recipient
+from user.models import UserExt
 
 _PHONE_SEPARATOR_RE = re_compile(r"[\s\-().]")
 # `+8210…`, `+82010…`, `8210…` → `010…`. `+` 없는 82 는 휴대폰 번호일 때만 국가 번호로 본다.
@@ -53,9 +54,9 @@ def get_recipient_error(channel: NotificationChannel, recipient: str) -> str | N
     return None
 
 
-def get_own_contact(channel: NotificationChannel, user: object) -> str:
-    raw = getattr(user, "email" if channel is NotificationChannel.EMAIL else "phone", None) or ""
-    return normalize_recipient(channel, raw)
+def get_own_contact(channel: NotificationChannel, user: UserExt) -> str:
+    raw = user.email if channel is NotificationChannel.EMAIL else user.phone
+    return normalize_recipient(channel, raw or "")
 
 
 @dataclass
@@ -125,10 +126,7 @@ def resolve_recipients(
     excluded_keys: Iterable[str] = (),
     recipient_overrides: dict[str, str] | None = None,
 ) -> ResolvedRecipients:
-    """미리보기와 발송이 같은 결과를 쓰도록 대상 정리는 이 함수만 거친다.
-
-    `unique_recipient` 면 제외·주소 변경을 그 사람의 모든 건에 적용한다 — 대표 건에만 하면 나머지가 예전 주소로 나간다.
-    """
+    # unique_recipient 면 제외·주소 변경을 그 사람의 모든 건에 적용해야 나머지 건이 예전 주소로 나가지 않는다.
     rows, excluded, overrides = list(rows), set(excluded_keys), recipient_overrides or {}
 
     def is_person(row: RecipientRow) -> bool:

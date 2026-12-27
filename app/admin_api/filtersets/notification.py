@@ -12,8 +12,8 @@ class NotificationTemplateAdminFilterSet(filters.FilterSet):
 class NotificationHistoryAdminFilterSet(filters.FilterSet):
     template = filters.UUIDFilter(field_name="template_id")
     created_by__username = filters.CharFilter(field_name="created_by__username", lookup_expr="icontains")
-    created_at_after = filters.IsoDateTimeFilter(field_name="created_at", lookup_expr="gte")
-    created_at_before = filters.IsoDateTimeFilter(field_name="created_at", lookup_expr="lte")
+    created_at_after = filters.DateTimeFilter(field_name="created_at", lookup_expr="gte")
+    created_at_before = filters.DateTimeFilter(field_name="created_at", lookup_expr="lte")
     recipient = filters.CharFilter(method="filter_recipient")
     has_failed = filters.BooleanFilter(method="filter_has_failed")
     is_automatic = filters.BooleanFilter(method="filter_is_automatic")

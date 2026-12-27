@@ -31,9 +31,8 @@ def is_auto_send_template(template: NotificationTemplateBase) -> bool:
     codes = {
         EmailNotificationTemplate: {
             settings.NOTIFICATION.payment_completed_email_template_code,
-            # participant_portal_api.tasks 가 f"modification_audit_{status}" 로 찾는다.
-            "modification_audit_approved",
-            "modification_audit_rejected",
+            settings.NOTIFICATION.modification_audit_approved_email_template_code,
+            settings.NOTIFICATION.modification_audit_rejected_email_template_code,
         },
         NHNCloudKakaoAlimTalkNotificationTemplate: {settings.NOTIFICATION.payment_completed_alimtalk_template_code},
     }.get(type(template), set())

@@ -53,17 +53,16 @@ HISTORY_METHODS = ["list", "retrieve", "create", "retry", "retry_sent_to", "rend
 
 class _NotiTemplateAdminActionMixin(JsonSchemaMixin, SelectablesMixin):
     permission_classes = [IsSuperUser]
-
-    def perform_destroy(self, instance: NotificationTemplateBase) -> None:
-        if is_auto_send_template(instance):
-            raise ValidationError("자동 발송에 쓰는 템플릿이라 삭제할 수 없습니다.")
-        super().perform_destroy(instance)
-
     filterset_class = NotificationTemplateAdminFilterSet
     list_serializer_class: type
 
     def get_serializer_class(self) -> type:
         return self.list_serializer_class if self.action == "list" else self.serializer_class
+
+    def perform_destroy(self, instance: NotificationTemplateBase) -> None:
+        if is_auto_send_template(instance):
+            raise ValidationError("자동 발송에 쓰는 템플릿이라 삭제할 수 없습니다.")
+        super().perform_destroy(instance)
 
     @extend_schema(
         request=NotificationTemplateRenderRequestAdminSerializer,

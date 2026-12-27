@@ -76,11 +76,11 @@ def fetch_access_token(refresh_token: str, timeout: float = 10.0) -> dict:
     )
 
 
-def fetch_gmail_address(access_token: str) -> str | None:
+def fetch_gmail_address(access_token: str, timeout: float = 10.0) -> str | None:
     """운영 토큰은 email 범위가 없어 tokeninfo 대신 쓴다. 이름 표시용이라 실패하면 None."""
     try:
         headers = {"Authorization": f"Bearer {access_token}"}
-        response = httpx_get(url=GMAIL_PROFILE_URI, headers=headers, timeout=10.0).raise_for_status()
+        response = httpx_get(url=GMAIL_PROFILE_URI, headers=headers, timeout=timeout).raise_for_status()
         return response.json().get("emailAddress")
     except HTTPError:
         return None

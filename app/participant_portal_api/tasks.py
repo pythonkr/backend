@@ -2,6 +2,7 @@ from logging import getLogger
 
 from allauth.account.models import EmailAddress
 from celery import shared_task
+from django.conf import settings
 from notification.models import EmailNotificationHistory, EmailNotificationTemplate
 from participant_portal_api.models import ModificationAudit
 
@@ -18,7 +19,7 @@ def send_modification_audit_result_email(audit_id: str) -> None:
 
 def _send_result_email(audit_id: str) -> None:
     audit = ModificationAudit.objects.filter_active().select_related("created_by", "instance_type").get(id=audit_id)
-    template_code = f"modification_audit_{audit.status}"
+    template_code = getattr(settings.NOTIFICATION, f"modification_audit_{audit.status}_email_template_code", None)
     template = EmailNotificationTemplate.objects.filter_active().filter(code=template_code).first()
 
     requester = audit.requester
