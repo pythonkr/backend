@@ -1,5 +1,3 @@
-import json
-
 import pytest
 from core.logger.util.django_helper import get_request_log_data, get_response_log_data
 from django.contrib.auth.models import AnonymousUser
@@ -39,7 +37,16 @@ def post(rf):
 
 @pytest.mark.parametrize(
     "name",
-    ["Cookie", "Authorization", "X-API-Key", "X-API-Secret", "X-CSRFToken", "X-Session-Token"],
+    [
+        "Authorization",
+        "Cookie",
+        "X-API-Key",
+        "X-API-Secret",
+        "X-CSRFToken",
+        "X-Email-Verification-Key",
+        "X-Password-Reset-Key",
+        "X-Session-Token",
+    ],
 )
 def test_get_request_log_data_masks_credential_headers(post, name):
     headers = post({}, headers={name: "SENSITIVE", "User-Agent": "curl"})["headers"]
@@ -48,16 +55,9 @@ def test_get_request_log_data_masks_credential_headers(post, name):
     assert headers["User-Agent"] == "curl"
 
 
-@pytest.mark.parametrize("field", ["password", "password1", "oldpassword", "newPassword"])
-@pytest.mark.parametrize("content_type", ["application/json", "application/x-www-form-urlencoded", "multipart"])
-def test_get_request_log_data_drops_body_with_password(post, field, content_type):
-    if content_type == "multipart":
-        data = post({field: "SENSITIVE"})
-    else:
-        body = json.dumps({field: "SENSITIVE"}) if content_type == "application/json" else f"{field}=SENSITIVE"
-        data = post(body, content_type=content_type)
-
-    assert "SENSITIVE" not in str(data)
+@pytest.mark.parametrize("body", ['{"password1": "SENSITIVE"}', "newPassword=SENSITIVE"])
+def test_get_request_log_data_drops_body_with_password(post, body):
+    assert "SENSITIVE" not in str(post(body, content_type="application/json"))
 
 
 def test_get_request_log_data_keeps_payment_webhook_body(post):

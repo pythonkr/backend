@@ -15,7 +15,16 @@ default_json_dumps = functools.partial(
 )
 
 _CREDENTIAL_HEADERS = frozenset(
-    {"authorization", "cookie", "x-api-key", "x-api-secret", "x-csrftoken", "x-session-token"}
+    {
+        "authorization",
+        "cookie",
+        "x-api-key",
+        "x-api-secret",
+        "x-csrftoken",
+        "x-email-verification-key",
+        "x-password-reset-key",
+        "x-session-token",
+    }
 )
 _PASSWORD_FIELD = re.compile("passw", re.IGNORECASE)
 

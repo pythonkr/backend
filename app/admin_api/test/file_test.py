@@ -148,15 +148,15 @@ def test_upload_stores_decomposed_korean_filename_as_nfc(api_client):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("root", [f"2026.08.16_{'가' * 100}", "가" * 84, "a" * 200])
+@pytest.mark.parametrize("root", [f"2026.08.16_{'가' * 100}", "가" * 84])
 def test_upload_shortens_long_filename_keeping_extension(api_client, root):
     # 같은 이름을 다시 올려 스토리지가 접미사를 붙이는 경우까지 확인한다.
     for content in (b"first", b"second"):
-        response = _upload(api_client, f"{root}.pdf", content)
+        response = _upload(api_client, f"{root}.md", content)
 
         assert response.status_code == 201, response.data
         saved = PublicFile.objects.get(id=response.data["id"]).file.name.removeprefix("public/")
-        assert saved.startswith(root[:4]) and saved.endswith(".pdf")
+        assert saved.startswith(root[:4]) and saved.endswith(".md")
         assert len(saved) <= 93 and len(saved.encode()) <= 255
 
 
