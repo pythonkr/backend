@@ -5,18 +5,26 @@ from django.conf import settings
 LOCAL_ORIGIN = "http://localhost:5173"
 
 
-def _post(rf, *, name: str = settings.SESSION_COOKIE_NAME, origin: str | None = LOCAL_ORIGIN):
+def _post(rf, *, name: str = settings.SESSION_COOKIE_NAME, origin: str | None = LOCAL_ORIGIN, **data: str):
     headers = {"origin": origin} if origin else {}
-    return dev_set_cookie(rf.post("/dev/set-cookie/", {"name": name, "value": "v"}, headers=headers))
+    return dev_set_cookie(rf.post("/dev/set-cookie/", {"name": name, "value": "v", **data}, headers=headers))
 
 
 @pytest.mark.parametrize("origin", [LOCAL_ORIGIN, "https://local.dev.pycon.kr:5174"])
-@pytest.mark.parametrize("name", [settings.SESSION_COOKIE_NAME, settings.CSRF_COOKIE_NAME])
-def test_sets_backend_cookie_for_local_frontend(rf, name, origin):
-    response = _post(rf, name=name, origin=origin)
+def test_sets_session_cookie_for_local_frontend(rf, origin):
+    response = _post(rf, origin=origin)
 
     assert response.status_code == 200
-    assert response.cookies[name].value == "v"
+    assert response.cookies[settings.SESSION_COOKIE_NAME].value == "v"
+
+
+def test_cookie_attributes_come_from_settings(rf, settings):
+    settings.SESSION_COOKIE_DOMAIN = "pycon.kr"
+
+    response = _post(rf, domain="evil.example", max_age="1")
+
+    cookie = response.cookies[settings.SESSION_COOKIE_NAME]
+    assert (cookie["domain"], cookie["max-age"]) == ("pycon.kr", settings.SESSION_COOKIE_AGE)
 
 
 @pytest.mark.parametrize("origin", [None, "null", "https://evil.example", "https://dev.pycon.kr"])
