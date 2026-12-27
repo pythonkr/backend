@@ -33,7 +33,7 @@ def _raise_unless_overridden(reason: str | None, context: dict) -> None:
 
 
 def _without_pg(context: dict) -> bool:
-    # 가져온 주문은 어드민 밖에서 결제돼 취소할 PG 거래가 없다. PortOne ID 검사만 건너뛰고 나머지는 그대로 본다.
+    # 가져온 주문은 어드민 밖에서 결제돼 취소할 PG 거래가 없다.
     return bool(context.get("allow_without_pg"))
 
 

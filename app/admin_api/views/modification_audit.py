@@ -34,7 +34,6 @@ class ModificationAuditAdminViewSet(JsonSchemaMixin, mixins.ListModelMixin):
     permission_classes = [IsSuperUser]
     filterset_class = ModificationAuditAdminFilterSet
     pagination_class = AdminPagination
-    # requester_id 가 병합된 요청자를 따라갈 때 추가 조회가 없도록 병합 대상도 읽는다.
     queryset = (
         ModificationAudit.objects.filter_active()
         .prefetch_related(

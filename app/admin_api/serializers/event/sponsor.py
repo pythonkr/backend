@@ -41,7 +41,7 @@ class SponsorAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, seria
             "tags",
             "fixed_at",
         )
-        # modeltranslation 은 번역 칸을 비울 수 있게 만들지만, 기본 logo 칸이 한국어 값을 따라가 비우면 저장되지 않는다.
+        # 기본 logo 칸이 한국어 값을 따라가 비우면 저장되지 않는다.
         extra_kwargs: ClassVar = {
             "logo_ko": {
                 "required": True,

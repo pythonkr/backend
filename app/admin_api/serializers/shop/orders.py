@@ -182,7 +182,6 @@ def _option_response_context(order_product_rel: OrderProductRelation) -> dict[st
     }
 
 
-# (응답 attr, RecipientRow 필드, 요약 문구)
 _ROW_ERRORS = (
     (
         "missing_context_variables",

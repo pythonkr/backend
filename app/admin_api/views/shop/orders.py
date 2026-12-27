@@ -287,7 +287,7 @@ class OrderProductRelationTagAdminViewSet(JsonSchemaMixin, SelectablesMixin, vie
 
     @staticmethod
     def _is_dry_run(req: request.Request) -> bool:
-        # 알 수 없는 값을 false 로 읽으면 확인하려던 요청이 실제로 태그를 바꾼다.
+        # 알 수 없는 값을 false 로 읽으면 확인 요청이 실제로 태그를 바꾼다.
         if not (value := req.query_params.get("dry_run")):
             return False
         return serializers.BooleanField().run_validation(value)

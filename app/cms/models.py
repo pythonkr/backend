@@ -65,7 +65,7 @@ class DomainGroup(BaseAbstractModel):
             count, roots = len(active), sum(s.parent_sitemap_id is None for s in active)
         else:
             roots = self.root_sitemap_count
-        # 하위 없는 최상위 메뉴 하나만 있으면 그룹과 함께 지운다. 하위 메뉴는 다른 그룹에 있을 수도 있다.
+        # 하위 없는 최상위 메뉴 하나는 그룹과 함께 지운다. 하위 메뉴는 다른 그룹에 있을 수 있다.
         lone_root_has_children = (
             count == 1
             and roots == 1

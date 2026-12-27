@@ -20,7 +20,7 @@ USAGE_LABELS = {
     "cms.Section": "페이지 섹션",
     "notification.EmailNotificationTemplate": "메일 템플릿",
 }
-# markdown 이 아니어도 이미지 주소를 붙여 넣는 글 칸.
+# MarkdownField 는 아니지만 이미지 주소를 붙여 넣는 칸.
 _EXTRA_TEXT_FIELDS = {Product: ["description_ko", "description_en"], EmailNotificationTemplate: ["data"]}
 
 

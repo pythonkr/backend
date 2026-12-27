@@ -40,7 +40,7 @@ class PublicFileAdminViewSet(
         try:
             PublicFile.objects.filter(pk=instance.pk).hard_delete()
         except ProtectedError:
-            # 삭제된 데이터의 기록만 가리킨다. 목록에서만 숨기고 저장소 파일은 남긴다.
+            # 남은 참조는 삭제된 데이터뿐이라 목록에서만 숨기고 파일은 남긴다.
             instance.delete()
             return
         # 기록까지 지워야 같은 이름으로 다시 올릴 수 있다.

@@ -19,7 +19,7 @@ def first_paid_at_subquery(*, outer_field: str = "pk") -> Subquery:
 
 
 class OrderSearchFilterSet(filters.FilterSet):
-    """주문 목록과 상품 단위 목록이 같은 `id_prefix`·`search` 를 쓴다. `name`·`email` 필터를 함께 선언해야 한다."""
+    """`search` 가 `name`·`email` 필터의 칸을 쓰므로 함께 선언해야 한다."""
 
     order_id_field: str = "id"
 
@@ -77,7 +77,7 @@ class OrderAdminFilterSet(OrderSearchFilterSet):
     tag_id = filters.BaseCSVFilter(
         method="filter_by_active_opr_tag_id", help_text="이 참가자 분류가 붙은 상품이 있는 주문"
     )
-    import_batch = filters.UUIDFilter(help_text="주문 가져오기 결과의 import_batch")
+    import_batch = filters.UUIDFilter()
 
     price_min = filters.NumberFilter(field_name="latest_price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="latest_price", lookup_expr="lte")

@@ -20,7 +20,7 @@ class NotificationHistoryAdminFilterSet(filters.FilterSet):
 
     @staticmethod
     def _has_sent_to(queryset: QuerySet, **lookups: object) -> Exists:
-        # join 으로 거르면 목록의 수신자 수 집계가 맞은 행 수만큼 불어난다.
+        # join 으로 거르면 수신자 수 집계가 불어난다.
         sent_to = queryset.model.sent_to_class.objects.filter_active()
         return Exists(sent_to.filter(history=OuterRef("pk"), **lookups))
 

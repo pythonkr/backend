@@ -26,7 +26,6 @@ class PresentationAdminFilterSet(filters.FilterSet):
     speaker = filters.CharFilter(method="filter_speaker")
 
     def filter_speaker(self, queryset: QuerySet, name: str, value: str) -> QuerySet:
-        # 응답의 speakers 처럼 활성 발표자만 본다.
         names = Q(user__nickname_ko__icontains=value) | Q(user__nickname_en__icontains=value)
         speakers = PresentationSpeaker.objects.filter_active().filter(
             names | Q(user__username__icontains=value), presentation=OuterRef("pk")
