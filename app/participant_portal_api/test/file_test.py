@@ -1,3 +1,5 @@
+import unicodedata
+
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from file.models import PublicFile
@@ -47,6 +49,21 @@ def test_upload_rejects_other_extensions(user_client, filename):
     [error] = response.json()["errors"]
     assert (error["attr"], error["code"]) == ("file", "invalid_extension")
     assert not PublicFile.objects.exists()
+
+
+def test_upload_stores_decomposed_korean_filename_as_nfc(user_client):
+    response = _upload(user_client, unicodedata.normalize("NFD", "2026.08.16_발표자_사진.png"))
+
+    assert response.status_code == status.HTTP_201_CREATED, response.data
+    assert PublicFile.objects.get(id=response.data["id"]).file.name == "public/2026.08.16_발표자_사진.png"
+
+
+def test_upload_rejects_filename_that_cannot_be_shortened(user_client):
+    response = _upload(user_client, f"2026.08.16_{'가' * 100}.png")
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.data
+    [error] = response.json()["errors"]
+    assert (error["attr"], error["code"]) == ("file", "invalid_filename")
 
 
 @pytest.mark.django_db

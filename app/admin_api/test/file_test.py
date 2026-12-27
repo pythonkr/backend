@@ -1,7 +1,10 @@
+import unicodedata
+
 import pytest
 from cms.models import Page, Section
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from event.models import Event
 from event.presentation.models import Presentation
@@ -124,3 +127,47 @@ def test_public_file_list_orders_by_size_both_ways(api_client):
         rows = api_client.get(url, {"ordering": ordering}).json()["results"]
         assert [row["id"] for row in rows] == [str(f.id) for f in expected]
     assert api_client.get(url, {"ordering": "no_such_field"}).status_code == 200
+
+
+def _upload(api_client, filename: str, content: bytes = b"content"):
+    return api_client.post(
+        reverse("v1:admin-public-file-upload"), {"file": SimpleUploadedFile(filename, content)}, format="multipart"
+    )
+
+
+@pytest.mark.django_db
+def test_upload_stores_decomposed_korean_filename_as_nfc(api_client):
+    name = "2026.08.16_파이콘_한국_2026_-_사내_Python_Package_Registry_구축기_feat._AWS_CodeArtifact.pdf"
+
+    response = _upload(api_client, unicodedata.normalize("NFD", name))
+
+    assert response.status_code == 201, response.data
+    assert PublicFile.objects.get(id=response.data["id"]).file.name == f"public/{name}"
+
+
+@pytest.mark.django_db
+def test_upload_truncates_long_filename_without_dots(api_client):
+    response = _upload(api_client, f"{'가' * 120}.pdf")
+
+    assert response.status_code == 201, response.data
+    assert len(PublicFile.objects.get(id=response.data["id"]).file.name) <= 100
+
+
+@pytest.mark.django_db
+def test_upload_rejects_filename_that_cannot_be_shortened(api_client):
+    response = _upload(api_client, f"2026.08.16_{'가' * 100}.pdf")
+
+    assert response.status_code == 400, response.data
+    [error] = response.json()["errors"]
+    assert (error["attr"], error["code"]) == ("file", "invalid_filename")
+
+
+@pytest.mark.django_db
+def test_upload_rejects_taken_filename_that_cannot_be_shortened(api_client):
+    name = f"2026.08.16_{'가' * 78}.pdf"
+    assert _upload(api_client, name, b"first").status_code == 201
+
+    response = _upload(api_client, name, b"second")
+
+    assert response.status_code == 400, response.data
+    assert response.json()["errors"][0]["code"] == "invalid_filename"
