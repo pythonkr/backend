@@ -148,8 +148,21 @@ def test_upload_stores_decomposed_korean_filename_as_nfc(api_client):
 
 
 @pytest.mark.django_db
-def test_upload_rejects_filename_that_cannot_be_shortened(api_client):
-    response = _upload(api_client, f"2026.08.16_{'가' * 100}.pdf")
+@pytest.mark.parametrize("root", [f"2026.08.16_{'가' * 100}", "가" * 84, "a" * 200])
+def test_upload_shortens_long_filename_keeping_extension(api_client, root):
+    # 같은 이름을 다시 올려 스토리지가 접미사를 붙이는 경우까지 확인한다.
+    for content in (b"first", b"second"):
+        response = _upload(api_client, f"{root}.pdf", content)
+
+        assert response.status_code == 201, response.data
+        saved = PublicFile.objects.get(id=response.data["id"]).file.name.removeprefix("public/")
+        assert saved.startswith(root[:4]) and saved.endswith(".pdf")
+        assert len(saved) <= 93 and len(saved.encode()) <= 255
+
+
+@pytest.mark.django_db
+def test_upload_rejects_filename_whose_extension_is_too_long(api_client):
+    response = _upload(api_client, f"a.{'b' * 150}")
 
     assert response.status_code == 400, response.data
     [error] = response.json()["errors"]
@@ -157,20 +170,9 @@ def test_upload_rejects_filename_that_cannot_be_shortened(api_client):
 
 
 @pytest.mark.django_db
-def test_upload_rejects_taken_filename_that_cannot_be_shortened(api_client):
-    name = f"2026.08.16_{'가' * 78}.pdf"
-    assert _upload(api_client, name, b"first").status_code == 201
-
-    response = _upload(api_client, name, b"second")
-
-    assert response.status_code == 400, response.data
-    assert response.json()["errors"][0]["code"] == "invalid_filename"
-
-
-@pytest.mark.django_db
 @patch("file.models.PublicFile.save", side_effect=OSError(errno.ENAMETOOLONG, "File name too long"))
 def test_upload_rejects_filename_over_filesystem_byte_limit(_save, api_client):
-    response = _upload(api_client, f"{'가' * 89}.pdf")
+    response = _upload(api_client, f"a.{'가' * 85}")
 
     assert response.status_code == 400, response.data
     assert response.json()["errors"][0]["code"] == "invalid_filename"
