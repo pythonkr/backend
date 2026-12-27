@@ -67,7 +67,7 @@ class UserMergeHistoryAdminSerializer(UserMergeHistoryListAdminSerializer):
 
 
 class UserMergePreviewAdminSerializer(UserMergeHistoryAdminSerializer):
-    class SkippedObjectSerializer(serializers.Serializer):
+    class UserMergeSkippedObjectAdminSerializer(serializers.Serializer):
         target_type_app = serializers.CharField()
         target_type_resource = serializers.CharField()
         target_id = serializers.CharField()
@@ -80,7 +80,7 @@ class UserMergePreviewAdminSerializer(UserMergeHistoryAdminSerializer):
     class Meta(UserMergeHistoryAdminSerializer.Meta):
         fields = UserMergeHistoryAdminSerializer.Meta.fields + ("skipped_objects",)
 
-    @extend_schema_field(SkippedObjectSerializer(many=True))
+    @extend_schema_field(UserMergeSkippedObjectAdminSerializer(many=True))
     def get_skipped_objects(self, obj: UserMergeHistory) -> list[dict]:
         return [
             {

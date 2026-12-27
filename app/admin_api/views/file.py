@@ -1,5 +1,6 @@
 from admin_api.filtersets.file import PublicFileAdminFilterSet
 from admin_api.serializers.file import PublicFileAdmimUploadSerializer, PublicFileAdminSerializer
+from admin_api.services.file import find_public_file_usages
 from core.authz import IsSuperUser
 from core.const.tag import OpenAPITag
 from core.pagination import AdminPagination
@@ -10,7 +11,6 @@ from django.db import transaction
 from django.db.models import ProtectedError
 from drf_spectacular import utils
 from file.models import PublicFile
-from file.usages import find_public_file_usages
 from rest_framework import decorators, mixins, parsers, request, response, serializers, status, viewsets
 
 ADMIN_METHODS = ["list", "retrieve", "destroy"]

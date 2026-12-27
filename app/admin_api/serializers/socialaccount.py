@@ -58,7 +58,7 @@ class EmailAddressAdminSerializer(JsonSchemaSerializer, serializers.ModelSeriali
         ]
 
     def save(self, **kwargs: typing.Any) -> EmailAddress:
-        user = self.validated_data.get("user") or self.instance.user
+        user = self.validated_data.get("user", getattr(self.instance, "user", None))
         with keep_user_email_in_sync(user):
             if self.validated_data.get("primary"):
                 user.emailaddress_set.filter(primary=True).exclude(pk=getattr(self.instance, "pk", None)).update(

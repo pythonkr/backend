@@ -71,13 +71,13 @@ class SectionData(typing.TypedDict):
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_CMS]) for m in ADMIN_METHODS})
 class SitemapAdminViewSet(RejectDestroyInUseMixin, JsonSchemaMixin, SelectablesMixin, viewsets.ModelViewSet):
+    in_use_relations = {"children": "하위 메뉴"}
     pagination_class = AdminPagination
     http_method_names = ["get", "post", "patch", "delete"]
     serializer_class = SitemapAdminSerializer
     permission_classes = [IsSuperUser]
     queryset = Sitemap.objects.filter_active().select_related_with_user("domain_group", *Sitemap.choices_select_related)
     filterset_fields = ["domain_group"]
-    in_use_relations = {"children": "하위 메뉴"}
 
 
 @extend_schema_view(**{m: extend_schema(tags=[OpenAPITag.ADMIN_CMS]) for m in ADMIN_METHODS})

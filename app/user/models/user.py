@@ -102,7 +102,6 @@ class UserExt(ScanCodeMixin, AbstractUser):
         return cls.objects.get_or_create(username=SYSTEM_USERNAME, email=SYSTEM_EMAIL)[0]
 
     def resolve_merged(self) -> UserExt:
-        """병합된 계정이면 최종 대상 계정을 반환한다."""
         user = self
         seen: set[int] = set()  # 비정상 병합 체인의 무한 루프 방어
         while user.merged_to_id and user.pk not in seen:
@@ -112,7 +111,7 @@ class UserExt(ScanCodeMixin, AbstractUser):
 
     @cached_property
     def own_account_ids(self) -> set[int]:
-        """자신과, 자신에게 병합된 모든 계정의 pk. 병합은 created_by 를 옮기지 않으므로 작성자로 거를 때 쓴다."""
+        """자신과, 자신에게 병합된 모든 계정의 pk. 병합은 created_by 를 옮기지 않는다."""
         ids = found = {self.pk}
         while found := set(UserExt.objects.filter(merged_to__in=found).values_list("pk", flat=True)) - ids:
             ids = ids | found

@@ -54,7 +54,6 @@ class DomainGroup(BaseAbstractModel):
         return {"domains": ", ".join(self.domains)}
 
     def get_delete_blocked_reason(self, active_group_count: int | None = None) -> str | None:
-        """목록은 `active_sitemap_count`·`root_sitemap_count` annotation 을, 그 밖에는 직접 조회한 값을 쓴다."""
         if active_group_count is None:
             active_group_count = DomainGroup.objects.filter_active().count()
         if active_group_count <= 1:
@@ -115,10 +114,14 @@ class Page(BaseAbstractModel):
     def __str__(self):
         return str(self.title)
 
+    def active_sitemaps(self) -> list[Sitemap]:
+        with contextlib.suppress(AttributeError):
+            return self._prefetched_active_sitemaps
+
+        return list(self.sitemap_set.filter_active().select_related(SITEMAP_ROUTE_SELECT_RELATED, "domain_group"))
+
     def _linked_routes(self) -> str:
-        sitemaps = getattr(self, "_prefetched_active_sitemaps", None)
-        if sitemaps is None:
-            sitemaps = self.sitemap_set.filter_active().select_related(SITEMAP_ROUTE_SELECT_RELATED, "domain_group")
+        sitemaps = self.active_sitemaps()
         # 첫 화면 메뉴(route_code="") 아래 메뉴는 route 가 "/" 로 시작한다.
         return ", ".join(sorted(f"{next(iter(s.domain_group.domains), '')}/{s.route.lstrip('/')}" for s in sitemaps))
 
@@ -258,17 +261,17 @@ class Sitemap(BaseAbstractModel):
     def clean(self) -> None:
         # route_code는 URL-Safe하도록 알파벳, 숫자, 언더바(_)로만 구성되어야 함
         if not re.match(r"^[a-zA-Z0-9_-]*$", self.route_code):
-            raise ValidationError("route_code는 알파벳, 숫자, 언더바(_)로만 구성되어야 합니다.")
+            raise ValidationError("주소(route_code)는 영문·숫자·밑줄(_)·하이픈(-)만 쓸 수 있습니다.")
 
         # Parent Sitemap과 Page가 같을 경우 ValidationError 발생
         if self.parent_sitemap_id and self.parent_sitemap_id == self.id:
-            raise ValidationError("자기 자신을 부모로 설정할 수 없습니다.")
+            raise ValidationError("자기 자신을 상위 메뉴로 고를 수 없습니다.")
 
         # 순환 참조를 방지하기 위해 Parent Sitemap이 자식 Sitemap을 가리키는 경우 ValidationError 발생
         parent_sitemap = self.parent_sitemap
         while parent_sitemap:
             if parent_sitemap == self:
-                raise ValidationError("Parent Sitemap이 자식 Sitemap을 가리킬 수 없습니다.")
+                raise ValidationError("자기 자신이나 하위 메뉴를 상위 메뉴로 고를 수 없습니다.")
             parent_sitemap = parent_sitemap.parent_sitemap
 
         # route를 계산할 시 이미 존재하는 route가 있을 경우 ValidationError 발생

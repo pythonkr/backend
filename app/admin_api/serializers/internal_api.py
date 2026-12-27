@@ -34,7 +34,6 @@ class RegistrationDeskConfigAdminSerializer(BaseAbstractSerializer, JsonSchemaSe
             ("start_date", RegistrationDeskConfig.DEFAULT_START_DATE),
             ("end_date", RegistrationDeskConfig.DEFAULT_END_DATE),
         ):
-            # 명시적으로 비우면 제한 없음(기본값)으로 되돌린다.
             if field in attrs and attrs[field] is None:
                 attrs[field] = merged[field] = fallback
             elif merged.get(field) is None:
