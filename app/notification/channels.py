@@ -43,3 +43,12 @@ AUTO_SEND_TEMPLATE_CODES: dict[type[NotificationTemplateBase], frozenset[str]] =
 
 def is_auto_send_template(template: NotificationTemplateBase) -> bool:
     return template.code in AUTO_SEND_TEMPLATE_CODES.get(type(template), frozenset())
+
+
+def get_template_delete_blocked_reason(template: NotificationTemplateBase) -> str | None:
+    if is_auto_send_template(template):
+        return "자동 발송에 쓰는 템플릿이라 삭제할 수 없습니다."
+    # 지운 발송 이력도 이 템플릿으로 보낸 기록이다.
+    if type(template).histories.rel.related_model._base_manager.filter(template=template).exists():
+        return "발송한 적이 있는 템플릿이라 삭제할 수 없습니다."
+    return None

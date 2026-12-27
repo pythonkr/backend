@@ -977,3 +977,22 @@ def test_sms_test_send_rejects_landline_account_phone(api_client, superuser, sms
 
     assert response.status_code == http.HTTPStatus.BAD_REQUEST
     assert "휴대폰 번호로만" in str(response.json())
+
+
+@pytest.mark.django_db
+def test_template_with_send_history_cannot_be_deleted(api_client, email_template, email_history):
+    detail_url = reverse("v1:admin-notification-email-template-detail", kwargs={"pk": email_template.id})
+    email_history.delete()
+
+    assert (
+        api_client.get(detail_url).json()["delete_blocked_reason"] == "발송한 적이 있는 템플릿이라 삭제할 수 없습니다."
+    )
+    assert api_client.delete(detail_url).status_code == http.HTTPStatus.BAD_REQUEST
+
+
+@pytest.mark.django_db
+def test_unsent_template_can_be_deleted(api_client, email_template):
+    detail_url = reverse("v1:admin-notification-email-template-detail", kwargs={"pk": email_template.id})
+
+    assert api_client.get(detail_url).json()["delete_blocked_reason"] is None
+    assert api_client.delete(detail_url).status_code == http.HTTPStatus.NO_CONTENT

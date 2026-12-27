@@ -24,7 +24,7 @@ from core.pagination import AdminPagination
 from core.viewset.json_schema_viewset import JsonSchemaMixin
 from core.viewset.selectables_viewset import SelectablesMixin
 from drf_spectacular.utils import extend_schema, extend_schema_view
-from notification.channels import is_auto_send_template
+from notification.channels import get_template_delete_blocked_reason
 from notification.models import (
     EmailNotificationHistory,
     EmailNotificationTemplate,
@@ -60,8 +60,8 @@ class _NotiTemplateAdminActionMixin(JsonSchemaMixin, SelectablesMixin):
         return self.list_serializer_class if self.action == "list" else self.serializer_class
 
     def perform_destroy(self, instance: NotificationTemplateBase) -> None:
-        if is_auto_send_template(instance):
-            raise ValidationError("자동 발송에 쓰는 템플릿이라 삭제할 수 없습니다.")
+        if reason := get_template_delete_blocked_reason(instance):
+            raise ValidationError(reason)
         super().perform_destroy(instance)
 
     @extend_schema(

@@ -6,7 +6,7 @@ from core.serializer.base_abstract_serializer import BaseAbstractSerializer
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from django.template import TemplateSyntaxError
 from drf_spectacular.utils import extend_schema_field
-from notification.channels import NotificationChannel, is_auto_send_template
+from notification.channels import NotificationChannel, get_template_delete_blocked_reason, is_auto_send_template
 from notification.failures import FailureCategory
 from notification.models import (
     EmailNotificationHistory,
@@ -291,6 +291,9 @@ class _NotiTemplateAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSeriali
     is_auto_send = serializers.SerializerMethodField(
         help_text="코드로 찾아 자동으로 보내는 템플릿 (코드 변경·삭제 불가)"
     )
+    delete_blocked_reason = serializers.SerializerMethodField(
+        help_text="삭제할 수 없으면 그 이유, 삭제할 수 있으면 null"
+    )
 
     class Meta:
         fields = COMMON_ADMIN_FIELDS + (
@@ -302,6 +305,7 @@ class _NotiTemplateAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSeriali
             "sent_from",
             "template_variables",
             "is_auto_send",
+            "delete_blocked_reason",
         )
 
     def get_template_variables(self, obj: NotificationTemplateBase) -> list[str]:
@@ -309,6 +313,9 @@ class _NotiTemplateAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSeriali
 
     def get_is_auto_send(self, obj: NotificationTemplateBase) -> bool:
         return is_auto_send_template(obj)
+
+    def get_delete_blocked_reason(self, obj: NotificationTemplateBase) -> str | None:
+        return get_template_delete_blocked_reason(obj)
 
     def validate_code(self, value: str) -> str:
         if self.instance is not None and value != self.instance.code and is_auto_send_template(self.instance):
@@ -349,7 +356,9 @@ class _NotiTemplateListAdminSerializerBase(_NotiTemplateAdminSerializerBase):
     # template_variables 는 data 를 파싱해 만들므로 응답에서만 빠지고 조회 자체는 그대로다.
     class Meta(_NotiTemplateAdminSerializerBase.Meta):
         fields = read_only_fields = tuple(
-            f for f in _NotiTemplateAdminSerializerBase.Meta.fields if f not in ("data", "editor_source")
+            f
+            for f in _NotiTemplateAdminSerializerBase.Meta.fields
+            if f not in ("data", "editor_source", "delete_blocked_reason")
         )
 
 
