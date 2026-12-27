@@ -13,7 +13,7 @@ from event.presentation.models import Presentation, PresentationSpeaker
 from model_bakery import baker
 from notification.models import EmailNotificationHistorySentTo, EmailNotificationTemplate
 from notification.models.base import NotificationStatus
-from participant_portal_api.models import REJECT_REASON_FALLBACK, ModificationAudit
+from participant_portal_api.models import ModificationAudit
 from participant_portal_api.serializers.modification_audit import ModificationAuditCancelPortalSerializer
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -89,14 +89,17 @@ def test_rejection_is_mailed_with_escaped_multiline_reason(review, audit):
     assert "첫 줄 &lt;b&gt;<br>둘째 줄" in message.body
 
 
-def test_rejection_without_reason_uses_fallback(review, audit):
-    review(audit, "reject")
+def test_rejection_requires_reason(admin_client, audit):
+    response = admin_client.patch(URL.format(audit_id=audit.id, action="reject"), data={"reason": "  "}, format="json")
 
-    assert REJECT_REASON_FALLBACK in mail.outbox[0].body
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json()["errors"][0]["detail"] == "반려 사유를 입력해 주세요."
+    audit.refresh_from_db()
+    assert (audit.status, mail.outbox) == (ModificationAudit.Status.REQUESTED, [])
 
 
 def test_profile_audit_uses_nickname(review, requester):
-    review(_create_audit(requester, requester), "reject")
+    review(_create_audit(requester, requester), "reject", {"reason": "사유"})
 
     assert "프로필 / Profile" in mail.outbox[0].body
 

@@ -94,18 +94,22 @@ class ModificationAuditApprovalAdminSerializer(serializers.ModelSerializer):
         return instance
 
 
+_REJECT_REASON_REQUIRED = "반려 사유를 입력해 주세요."
+
+
 class ModificationAuditRejectionAdminSerializer(serializers.ModelSerializer):
-    reason = serializers.CharField(required=False, allow_blank=True, allow_null=True, write_only=True)
+    reason = serializers.CharField(
+        write_only=True,
+        error_messages={msg: _REJECT_REASON_REQUIRED for msg in ("required", "blank", "null")},
+        help_text="요청자에게 결과 메일로 전해지는 반려 사유",
+    )
 
     class Meta:
         model = ModificationAudit
         fields = ("reason",)
 
-    def validate_reason(self, reason: str | None) -> str | None:
-        if not (reason and (normalized_reason := unicodedata.normalize("NFC", reason).strip())):
-            return None
-
-        return normalized_reason
+    def validate_reason(self, reason: str) -> str:
+        return unicodedata.normalize("NFC", reason)
 
     def validate(self, attrs: dict) -> dict:
         if typing.cast(ModificationAudit, self.instance).status != ModificationAudit.Status.REQUESTED:
@@ -116,8 +120,7 @@ class ModificationAuditRejectionAdminSerializer(serializers.ModelSerializer):
     def save(self, **kwargs: dict) -> ModificationAudit:
         instance: ModificationAudit = self.instance
 
-        if reason := self.validated_data.get("reason"):
-            ModificationAuditComment.objects.create(audit=instance, content=reason)
+        ModificationAuditComment.objects.create(audit=instance, content=self.validated_data["reason"])
 
         instance.status = ModificationAudit.Status.REJECTED
         instance.save(update_fields=["status"])

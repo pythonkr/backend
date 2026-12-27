@@ -40,7 +40,6 @@ AUDIT_TARGETS: dict[type[models.Model], AuditTarget] = {
     Presentation: AuditTarget("발표", "Session", "title"),
     UserExt: AuditTarget("프로필", "Profile", "nickname"),
 }
-REJECT_REASON_FALLBACK = "작성된 사유가 없습니다. / No reason was provided."
 
 
 class ModificationAuditQuerySet(BaseAbstractModelQuerySet):
@@ -130,8 +129,7 @@ class ModificationAudit(BaseAbstractModel):
             "audit_url": f"{settings.FRONTEND_DOMAIN.participant}/modification-audit/{self.id}",
         }
         if self.status == self.Status.REJECTED:
-            comment = self.comments.filter_active().last()
-            context["reject_reason"] = comment.content if comment else REJECT_REASON_FALLBACK
+            context["reject_reason"] = self.comments.filter_active().last().content
         return context
 
     def notify_creation_to_slack(self) -> None:
