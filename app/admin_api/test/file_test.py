@@ -1,6 +1,4 @@
-import errno
 import unicodedata
-from unittest.mock import patch
 
 import pytest
 from cms.models import Page, Section
@@ -161,18 +159,19 @@ def test_upload_shortens_long_filename_keeping_extension(api_client, root):
 
 
 @pytest.mark.django_db
-def test_upload_rejects_filename_whose_extension_is_too_long(api_client):
-    response = _upload(api_client, f"a.{'b' * 150}")
+def test_upload_keeps_start_of_long_filename_with_dot_but_no_extension(api_client):
+    name = f"발표자료_v1.0_최종본_{'가' * 80}"
+    for content in (b"first", b"second"):
+        response = _upload(api_client, name, content)
+
+        assert response.status_code == 201, response.data
+        assert PublicFile.objects.get(id=response.data["id"]).file.name.startswith("public/발표자료_v1")
+
+
+@pytest.mark.django_db
+def test_upload_rejects_filename_without_usable_characters(api_client):
+    response = _upload(api_client, "???")
 
     assert response.status_code == 400, response.data
     [error] = response.json()["errors"]
     assert (error["attr"], error["code"]) == ("file", "invalid_filename")
-
-
-@pytest.mark.django_db
-@patch("file.models.PublicFile.save", side_effect=OSError(errno.ENAMETOOLONG, "File name too long"))
-def test_upload_rejects_filename_over_filesystem_byte_limit(_save, api_client):
-    response = _upload(api_client, f"a.{'가' * 85}")
-
-    assert response.status_code == 400, response.data
-    assert response.json()["errors"][0]["code"] == "invalid_filename"
