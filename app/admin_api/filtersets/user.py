@@ -22,7 +22,6 @@ class UserAdminFilterSet(filters.FilterSet):
             "email",
             "nickname",
             "is_active",
-            "is_staff",
             "is_superuser",
             "date_joined_after",
             "date_joined_before",
