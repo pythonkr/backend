@@ -52,6 +52,9 @@ class ModelApiFixture:
     http_client: APIClient
     name: ClassVar[str] = ""
 
+    def json_schema(self):
+        return self.http_client.get(reverse(f"{self.name}-response-json-schema"))
+
     def list(self, params=None):
         return self.http_client.get(reverse(f"{self.name}-list"), params)
 

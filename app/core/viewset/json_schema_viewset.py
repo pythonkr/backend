@@ -3,16 +3,20 @@ from __future__ import annotations
 import typing
 
 from core.const.tag import OpenAPITag
+from core.filter.ordering import AdminOrderingFilter, sortable_fields
 from core.openapi.ui_hints import ui_hints_for_model_field
 from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from django.db.models.fields import URLField
 from django.db.models.fields.related import ForeignKey, ManyToManyField
+from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular import openapi, types, utils
 from modeltranslation.fields import TranslationField
 from rest_framework import decorators, response, serializers, status, viewsets
 
 
 class JsonSchemaMixin(viewsets.GenericViewSet):
+    filter_backends = [DjangoFilterBackend, AdminOrderingFilter]
+
     def __new__(cls, *args: tuple, **kwargs: dict) -> JsonSchemaMixin:
         if cls.serializer_class and not hasattr(cls.serializer_class, "get_json_schema"):
             raise TypeError(f"{cls.__name__} must have a serializer class with a 'get_json_schema' method.")
@@ -70,7 +74,16 @@ class JsonSchemaMixin(viewsets.GenericViewSet):
                     self.set_ui_schema(result["ui_schema"], field.name, hints)
 
         result["translation_fields"] = list(result["translation_fields"])
+        result["ordering_fields"] = self._list_ordering_fields()
         return result
+
+    def _list_ordering_fields(self) -> list[str]:
+        # 목록에서만 붙는 annotation 도 정렬할 수 있으므로 목록 queryset 기준으로 알린다.
+        action, self.action = getattr(self, "action", None), "list"
+        try:
+            return sortable_fields(self.get_queryset())
+        finally:
+            self.action = action
 
     @utils.extend_schema(
         tags=[OpenAPITag.ADMIN_JSON_SCHEMA],

@@ -112,3 +112,15 @@ def test_file_whose_encoded_url_is_in_other_markdown_is_kept(api_client):
     detail = _delete(api_client, korean).json()["errors"][0]["detail"]
 
     assert "후원사 본문에 붙인 주소 1건" in detail
+
+
+@pytest.mark.django_db
+def test_public_file_list_orders_by_size_both_ways(api_client):
+    small = PublicFile.objects.create(file=ContentFile(b"a", name="small.png"), mimetype="image/png", hash="a", size=1)
+    big = PublicFile.objects.create(file=ContentFile(b"b", name="big.png"), mimetype="image/png", hash="b", size=9)
+    url = reverse("v1:admin-public-file-list")
+
+    for ordering, expected in (("size", [small, big]), ("-size", [big, small])):
+        rows = api_client.get(url, {"ordering": ordering}).json()["results"]
+        assert [row["id"] for row in rows] == [str(f.id) for f in expected]
+    assert api_client.get(url, {"ordering": "no_such_field"}).status_code == 200

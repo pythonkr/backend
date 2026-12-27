@@ -753,3 +753,20 @@ def test_admin_import_csv_returns_batch_that_filters_the_imported_orders(
     listed = OrdersAdminApi(http_client=api_client).list({"import_batch": body["import_batch"]}).json()
 
     assert sorted(o["id"] for o in listed["results"]) == sorted(body["order_ids"])
+
+
+@pytest.mark.django_db
+def test_admin_list_orders_by_list_annotation(api_client, order_factory):
+    cheap = order_factory(status="completed", product_price=1000)
+    pricey = order_factory(status="completed", product_price=9000)
+
+    response = OrdersAdminApi(http_client=api_client).list({"ordering": "-latest_price"})
+
+    assert [row["id"] for row in response.json()["results"]] == [str(pricey.id), str(cheap.id)]
+
+
+@pytest.mark.django_db
+def test_admin_json_schema_lists_sortable_fields_including_list_annotations(api_client):
+    fields = OrdersAdminApi(http_client=api_client).json_schema().json()["ordering_fields"]
+
+    assert {"created_at", "first_paid_at", "latest_price"} <= set(fields)
