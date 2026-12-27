@@ -55,6 +55,10 @@ class GoogleOAuth2AdminAccessTokenSerializer(serializers.Serializer):
 
         merged = token_payload | token_info
         email = token_info.get("email") or instance.email or fetch_gmail_address(token_payload["access_token"])
+        # 예전에 등록한 기록도 확인할 때 이메일을 채운다.
+        if email and email != instance.email:
+            GoogleOAuth2.objects.filter(pk=instance.pk).update(email=email)
+            instance.email = email
         return super().to_representation(
             merged | {"is_valid": True, "scopes": (merged.get("scope") or "").split(), "email": email}
         )

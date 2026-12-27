@@ -29,11 +29,7 @@ class GoogleOAuth2AdminViewSet(JsonSchemaMixin, SelectablesMixin, viewsets.Model
     )
     @decorators.action(detail=True, methods=["post"], url_path="access-token")
     def issue_access_token(self, request: request.Request, *args: tuple, **kwargs: dict) -> response.Response:
-        instance = self.get_object()
-        data = GoogleOAuth2AdminAccessTokenSerializer(instance=instance).data
-        # 예전에 등록한 기록도 확인할 때 이메일을 채운다.
-        if data["email"] and data["email"] != instance.email:
-            GoogleOAuth2.objects.filter(pk=instance.pk).update(email=data["email"])
+        data = GoogleOAuth2AdminAccessTokenSerializer(instance=self.get_object()).data
         if not data["is_valid"]:
             return response.Response(
                 data={"detail": f"Failed to issue access token: {data['error']}"},
