@@ -2,23 +2,13 @@ import operator
 from functools import reduce
 
 from core.filter.multi_field import MultiFieldOrCharInFilter
-from django.db.models import CharField, Exists, OuterRef, Q, QuerySet, Subquery
+from django.db.models import CharField, Exists, OuterRef, Q, QuerySet
 from django.db.models.functions import Cast
 from django_filters import rest_framework as filters
 from shop.order.models import Order, OrderProductRelation
-from shop.payment_history.models import PaymentHistory
 
 
-def first_paid_at_subquery(*, outer_field: str = "pk") -> Subquery:
-    return Subquery(
-        PaymentHistory.objects.filter_active()
-        .filter(order_id=OuterRef(outer_field))
-        .order_by("created_at")
-        .values("created_at")[:1]
-    )
-
-
-class OrderSearchFilterSet(filters.FilterSet):
+class OrderSearchFilterMixin(filters.FilterSet):
     """`search` 가 `name`·`email` 필터의 칸을 쓰므로 함께 선언해야 한다."""
 
     order_id_field: str = "id"
@@ -44,10 +34,10 @@ class OrderSearchFilterSet(filters.FilterSet):
         return self._with_order_id_text(qs).filter(q)
 
 
-class OrderAdminFilterSet(OrderSearchFilterSet):
+class OrderAdminFilterSet(OrderSearchFilterMixin):
     """admin 운영자 검색. CSV (콤마 구분) 다중 값 지원: `?name=철수,영희&status=completed,refunded`
 
-    결제 이력 기준 조건이 있으므로 queryset 은 `annotate()` 를 거쳐야 한다.
+    결제 이력 기준 조건이 있으므로 queryset 은 `with_payment_summary()` 를 거쳐야 한다.
     """
 
     id = filters.BaseInFilter(field_name="id")
@@ -81,16 +71,6 @@ class OrderAdminFilterSet(OrderSearchFilterSet):
 
     price_min = filters.NumberFilter(field_name="latest_price", lookup_expr="gte")
     price_max = filters.NumberFilter(field_name="latest_price", lookup_expr="lte")
-
-    @staticmethod
-    def annotate(queryset: QuerySet[Order]) -> QuerySet[Order]:
-        return queryset.annotate(
-            current_status=PaymentHistory.objects.latest_per_order_field("status"),
-            latest_imp_id=PaymentHistory.objects.latest_per_order_field("imp_id"),
-            latest_price=PaymentHistory.objects.latest_per_order_field("price"),
-            first_paid_at=first_paid_at_subquery(),
-            status_changed_at=PaymentHistory.objects.latest_per_order_field("created_at"),
-        )
 
     def _filter_by_active_opr_exists(self, qs: QuerySet[Order], **kw: object) -> QuerySet[Order]:
         return qs.filter(Exists(OrderProductRelation.objects.filter_active().filter(order_id=OuterRef("pk"), **kw)))

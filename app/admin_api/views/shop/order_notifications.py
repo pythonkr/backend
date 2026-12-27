@@ -83,7 +83,8 @@ class OrderNotificationAdminViewSet(_NotificationSendMixin):
     serializer_class = OrderSendNotificationSerializer
     # 환불 주문도 미리보기의 제외 목록에 보이도록 여기서 거르지 않는다.
     queryset = (
-        OrderAdminFilterSet.annotate(Order.objects.filter_active())
+        Order.objects.filter_active()
+        .with_payment_summary()
         .filter(current_status__in=PURCHASED_STATUSES)
         .select_related("customer_info")
         .prefetch_related(
@@ -114,11 +115,9 @@ class OrderProductNotificationAdminViewSet(_NotificationSendMixin):
     filterset_class = OrderProductRelationAdminFilterSet
     serializer_class = OrderProductSendNotificationSerializer
     queryset = (
-        OrderProductRelationAdminFilterSet.annotate(
-            OrderProductRelation.objects.filter_active().filter(
-                order__isnull=False, status__in=OrderProductRelation.PURCHASED_OR_REFUNDED_STATUS
-            )
-        )
+        OrderProductRelation.objects.filter_active()
+        .filter(order__isnull=False, status__in=OrderProductRelation.PURCHASED_OR_REFUNDED_STATUS)
+        .with_order_payment_summary()
         # 상품 가드와 짝을 맞추지 않으면 환불 대상이 부분 환불 주문에만 걸린다.
         .filter(order_current_status__in=PURCHASED_STATUSES)
         .select_related("product__category__event", "order", "order__customer_info", "ticket_info")

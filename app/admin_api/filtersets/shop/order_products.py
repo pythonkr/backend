@@ -1,13 +1,12 @@
-from admin_api.filtersets.shop.orders import OrderSearchFilterSet, first_paid_at_subquery
+from admin_api.filtersets.shop.orders import OrderSearchFilterMixin
 from core.filter.multi_field import MultiFieldOrCharInFilter
 from django.db.models import QuerySet
 from django_filters import rest_framework as filters
 from shop.order.models import OrderProductRelation
-from shop.payment_history.models import PaymentHistory
 
 
-class OrderProductRelationAdminFilterSet(OrderSearchFilterSet):
-    """주문의 결제 이력 기준 조건이 있으므로 queryset 은 `annotate()` 를 거쳐야 한다."""
+class OrderProductRelationAdminFilterSet(OrderSearchFilterMixin):
+    """주문의 결제 이력 기준 조건이 있으므로 queryset 은 `with_order_payment_summary()` 를 거쳐야 한다."""
 
     id = filters.BaseInFilter(field_name="id")
     order_id = filters.BaseInFilter(field_name="order_id")
@@ -52,14 +51,6 @@ class OrderProductRelationAdminFilterSet(OrderSearchFilterSet):
         # M2M join 은 행을 늘리므로 id 로 거른다.
         tagged = OrderProductRelation.objects.filter(tags__in=vs, tags__deleted_at__isnull=True).values("pk")
         return qs.filter(pk__in=tagged) if vs else qs
-
-    @staticmethod
-    def annotate(queryset: QuerySet[OrderProductRelation]) -> QuerySet[OrderProductRelation]:
-        return queryset.annotate(
-            order_current_status=PaymentHistory.objects.latest_per_order_field("status", outer_field="order_id"),
-            order_latest_imp_id=PaymentHistory.objects.latest_per_order_field("imp_id", outer_field="order_id"),
-            order_first_paid_at=first_paid_at_subquery(outer_field="order_id"),
-        )
 
     class Meta:
         model = OrderProductRelation

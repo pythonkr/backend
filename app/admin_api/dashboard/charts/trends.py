@@ -11,19 +11,14 @@ from admin_api.dashboard.params import (
 )
 from admin_api.dashboard.registry import chart
 from core.util.dateutil import period_label, period_label_range
-from django.db.models import Min, OuterRef, Subquery
+from django.db.models import Min, Subquery
 from shop.order.models import OrderProductRelation
 from shop.payment_history.models import PaymentHistory
 
 
 def first_paid_at_subquery() -> Subquery:
     """OPR 의 주문에 대한 첫 PaymentHistory.created_at (판매 시각). OPR 컨텍스트용(OuterRef order_id)."""
-    return Subquery(
-        PaymentHistory.objects.filter_active()
-        .filter(order_id=OuterRef("order_id"))
-        .order_by("created_at")
-        .values("created_at")[:1]
-    )
+    return Subquery(PaymentHistory.objects.first_per_order_field("created_at", outer_field="order_id"))
 
 
 def assemble_product_series(agg: dict[tuple[str, object], object], names: dict[object, str], p) -> dict:

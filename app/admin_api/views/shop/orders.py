@@ -11,8 +11,10 @@ from admin_api.filtersets.shop.orders import OrderAdminFilterSet
 from admin_api.serializers.shop.orders import (
     OrderAdminSerializer,
     OrderExportRequestSerializer,
+    OrderImportResultSerializer,
     OrderListAdminSerializer,
     OrderProductRelationTagAdminSerializer,
+    OrderProductRelationTagAssignRequestSerializer,
     OrderProductRelationTagAssignResultSerializer,
 )
 from core.authz import IsSuperUser
@@ -25,9 +27,9 @@ from django.core.files import File
 from django.db import models, transaction
 from django.db.models.functions import Coalesce
 from django.http.response import HttpResponse, StreamingHttpResponse
-from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema, extend_schema_view, inline_serializer
+from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema, extend_schema_view
 from drf_standardized_errors.openapi_serializers import ValidationErrorResponseSerializer
-from rest_framework import exceptions, mixins, parsers, request, response, serializers, status, viewsets
+from rest_framework import exceptions, mixins, parsers, request, response, status, viewsets
 from rest_framework.decorators import action
 from shop.order import exports, imports
 from shop.order.models import Order, OrderProductRelation, OrderProductRelationTag
@@ -48,8 +50,8 @@ _OPR_PREFETCH_QS = (
     .prefetch_related(models.Prefetch("tags", queryset=OrderProductRelationTag.objects.filter_active()))
 )
 
-_TAGGABLE_ORDER_PRODUCT_QS = OrderProductRelationAdminFilterSet.annotate(
-    OrderProductRelation.objects.filter_active().filter(order__isnull=False)
+_TAGGABLE_ORDER_PRODUCT_QS = (
+    OrderProductRelation.objects.filter_active().filter(order__isnull=False).with_order_payment_summary()
 )
 
 _OPR_FILTER_PARAMETERS = [
@@ -78,11 +80,13 @@ class OrderAdminViewSet(
     serializer_class = OrderAdminSerializer
     filterset_class = OrderAdminFilterSet
     permission_classes = [IsSuperUser]
-    queryset = OrderAdminFilterSet.annotate(
+    queryset = (
         Order.objects.filter_has_payment_histories()
         .filter(models.Exists(OrderProductRelation.objects.filter_active().filter(order=models.OuterRef("pk"))))
         .select_related_with_user("user", "customer_info")
-    ).order_by(models.F("first_paid_at").desc(nulls_last=True), "-created_at", "pk")
+        .with_payment_summary()
+        .order_by(models.F("first_paid_at").desc(nulls_last=True), "-created_at", "pk")
+    )
 
     def get_serializer_class(self) -> type:
         return OrderListAdminSerializer if self.action == "list" else OrderAdminSerializer
@@ -179,13 +183,7 @@ class OrderAdminViewSet(
             }
         },
         responses={
-            status.HTTP_201_CREATED: inline_serializer(
-                "OrderImportResult",
-                {
-                    "order_ids": serializers.ListField(child=serializers.UUIDField()),
-                    "import_batch": serializers.UUIDField(help_text="주문 목록의 import_batch 조건에 쓰는 값"),
-                },
-            ),
+            status.HTTP_201_CREATED: OrderImportResultSerializer,
             status.HTTP_400_BAD_REQUEST: ValidationErrorResponseSerializer,
         },
     )
@@ -233,9 +231,13 @@ class OrderAdminViewSet(
         req.is_valid(raise_exception=True)
         statuses = PURCHASED_STATUSES if req.validated_data["include_refunded"] else REFUNDABLE_STATUSES
 
-        base_qs = OrderAdminFilterSet.annotate(
-            Order.objects.filter_active().select_related("user").with_dto_prefetches()
-        ).filter(current_status__in=statuses)
+        base_qs = (
+            Order.objects.filter_active()
+            .select_related("user")
+            .with_dto_prefetches()
+            .with_payment_summary()
+            .filter(current_status__in=statuses)
+        )
         order_qs = OrderAdminFilterSet(request.query_params, queryset=base_qs, request=request).qs
         order_product_qs = (
             OrderProductRelation.objects.filter_active()
@@ -285,13 +287,6 @@ class OrderProductRelationTagAdminViewSet(JsonSchemaMixin, SelectablesMixin, vie
         )
     )
 
-    @staticmethod
-    def _is_dry_run(req: request.Request) -> bool:
-        # 알 수 없는 값을 false 로 읽으면 확인 요청이 실제로 태그를 바꾼다.
-        if not (value := req.query_params.get("dry_run")):
-            return False
-        return serializers.BooleanField().run_validation(value)
-
     def _target_order_product_ids(self, req: request.Request) -> list:
         # 빈 값은 django-filter 가 무시하므로 `?id=` 같은 요청이 전체 태깅으로 이어지지 않도록 값까지 확인한다.
         if not any(req.query_params.get(name, "").strip() for name in OrderProductRelationAdminFilterSet.base_filters):
@@ -327,11 +322,13 @@ class OrderProductRelationTagAdminViewSet(JsonSchemaMixin, SelectablesMixin, vie
         return self._apply_tag(request, assign=False)
 
     def _apply_tag(self, req: request.Request, *, assign: bool) -> response.Response:
+        params = OrderProductRelationTagAssignRequestSerializer(data=req.query_params)
+        params.is_valid(raise_exception=True)
         tag = self.get_object()
         target_ids = self._target_order_product_ids(req)
         tagged = set(tag.order_product_relations.filter(pk__in=target_ids).values_list("pk", flat=True))
         changed = [pk for pk in target_ids if (pk in tagged) != assign]
-        if changed and not self._is_dry_run(req):
+        if changed and not params.validated_data["dry_run"]:
             relations = tag.order_product_relations
             (relations.add if assign else relations.remove)(*changed)
         return response.Response({"affected": len(target_ids), "changed": len(changed)})

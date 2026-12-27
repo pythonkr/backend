@@ -142,12 +142,20 @@ class OrderQuerySet(BaseCartQuerySet):
 
     def order_by_first_paid_at(self) -> models.QuerySet[Order]:
         """첫 결제(최초 active payment_history) 시각이 최근인 주문이 먼저 오도록 정렬."""
+        return self.annotate(_first_paid_at=PaymentHistory.objects.first_per_order_field("created_at")).order_by(
+            models.F("_first_paid_at").desc(nulls_last=True), "-created_at"
+        )
+
+    def with_payment_summary(self) -> models.QuerySet[Order]:
+        """어드민 주문 조건·응답이 쓰는 결제 이력 값."""
+        histories = PaymentHistory.objects
         return self.annotate(
-            _first_paid_at=PaymentHistory.objects.filter_active()
-            .filter(order_id=models.OuterRef("id"))
-            .order_by("created_at")
-            .values("created_at")[:1]
-        ).order_by(models.F("_first_paid_at").desc(nulls_last=True), "-created_at")
+            current_status=histories.latest_per_order_field("status"),
+            latest_imp_id=histories.latest_per_order_field("imp_id"),
+            latest_price=histories.latest_per_order_field("price"),
+            first_paid_at=histories.first_per_order_field("created_at"),
+            status_changed_at=histories.latest_per_order_field("created_at"),
+        )
 
     def for_dto_response(self) -> models.QuerySet[Order]:
         return self.select_related("customer_info").with_dto_prefetches()
@@ -300,9 +308,9 @@ class Order(PaymentPreparationMixin, ScanCodeMixin, BaseAbstractModel):
 
     @property
     def not_fully_refundable_reason(self) -> str | None:
-        return self.find_not_fully_refundable_reason()
+        return self.get_not_fully_refundable_reason()
 
-    def find_not_fully_refundable_reason(self, *, without_pg: bool = False) -> str | None:
+    def get_not_fully_refundable_reason(self, *, without_pg: bool = False) -> str | None:
         """
         주문 전체의 환불이 불가능한 사유를 반환합니다.
         만약 환불이 가능하다면 None을 반환합니다.
@@ -356,6 +364,15 @@ class Order(PaymentPreparationMixin, ScanCodeMixin, BaseAbstractModel):
 
 
 class OrderProductRelationQuerySet(BaseAbstractModelQuerySet):
+    def with_order_payment_summary(self) -> models.QuerySet[OrderProductRelation]:
+        """어드민 주문 상품 조건이 쓰는 주문의 결제 이력 값."""
+        histories = PaymentHistory.objects
+        return self.annotate(
+            order_current_status=histories.latest_per_order_field("status", outer_field="order_id"),
+            order_latest_imp_id=histories.latest_per_order_field("imp_id", outer_field="order_id"),
+            order_first_paid_at=histories.first_per_order_field("created_at", outer_field="order_id"),
+        )
+
     def prefetch_active_options(self) -> models.QuerySet[OrderProductRelation]:
         return self.prefetch_related(
             models.Prefetch(
@@ -436,9 +453,9 @@ class OrderProductRelation(ScanCodeMixin, IssuableMixin, BaseAbstractModel):
 
     @property
     def not_refundable_reason(self) -> str | None:
-        return self.find_not_refundable_reason()
+        return self.get_not_refundable_reason()
 
-    def find_not_refundable_reason(self, *, without_pg: bool = False) -> str | None:
+    def get_not_refundable_reason(self, *, without_pg: bool = False) -> str | None:
         """
         상품 환불이 불가능한 사유를 반환합니다.
         만약 환불이 가능하다면 None을 반환합니다.

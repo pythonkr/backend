@@ -33,7 +33,6 @@ def _raise_unless_overridden(reason: str | None, context: dict) -> None:
 
 
 def _without_pg(context: dict) -> bool:
-    # 가져온 주문은 어드민 밖에서 결제돼 취소할 PG 거래가 없다.
     return bool(context.get("allow_without_pg"))
 
 
@@ -96,7 +95,7 @@ class OrderTotalRefundSerializer(serializers.ModelSerializer):
 
         order = typing.cast(Order, self.instance)
         _raise_unless_overridden(
-            order.find_not_fully_refundable_reason(without_pg=_without_pg(self.context)), self.context
+            order.get_not_fully_refundable_reason(without_pg=_without_pg(self.context)), self.context
         )
 
         return attrs
@@ -111,10 +110,9 @@ class OrderTotalRefundSerializer(serializers.ModelSerializer):
         # validate() 가 lock 전 stale 상태를 봤을 수 있어 lock 후 invariant 재검사.
         order = typing.cast(Order, self.instance)
         _raise_unless_overridden(
-            order.find_not_fully_refundable_reason(without_pg=_without_pg(self.context)), self.context
+            order.get_not_fully_refundable_reason(without_pg=_without_pg(self.context)), self.context
         )
 
-        # 무료·가져온 주문은 취소할 PG 거래가 없어 상태만 정리한다.
         if self.expected_refund_price > 0 and order.latest_imp_id:
             portone_client.req_cancel_payment(
                 imp_id=order.latest_imp_id,
@@ -169,8 +167,10 @@ class OrderProductRefundSerializer(serializers.ModelSerializer):
     def validate(self, attrs: OrderProductRefundSerializerAttributeType) -> OrderProductRefundSerializerAttributeType:
         _check_totp(self.context, attrs.get("totp"))
 
-        opr = typing.cast(OrderProductRelation, self.instance)
-        _raise_unless_overridden(opr.find_not_refundable_reason(without_pg=_without_pg(self.context)), self.context)
+        order_product_rel = typing.cast(OrderProductRelation, self.instance)
+        _raise_unless_overridden(
+            order_product_rel.get_not_refundable_reason(without_pg=_without_pg(self.context)), self.context
+        )
 
         return attrs
 
@@ -183,14 +183,13 @@ class OrderProductRefundSerializer(serializers.ModelSerializer):
 
         # validate() 가 lock 전 stale 상태를 봤을 수 있어 lock 후 invariant 재검사.
         _raise_unless_overridden(
-            order_product_rel.find_not_refundable_reason(without_pg=_without_pg(self.context)), self.context
+            order_product_rel.get_not_refundable_reason(without_pg=_without_pg(self.context)), self.context
         )
 
         refund_request_price = order_product_rel.price + order_product_rel.donation_price
         before_leftover_price = order.current_paid_price
         after_leftover_price = before_leftover_price - refund_request_price
 
-        # 무료·가져온 주문은 취소할 PG 거래가 없어 상태만 정리한다.
         if refund_request_price > 0 and order.latest_imp_id:
             portone_client.req_cancel_payment(
                 imp_id=order.latest_imp_id,

@@ -141,13 +141,13 @@ class OrderAdminSerializer(
 
 
 class OrderListAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
-    class CustomerSummarySerializer(serializers.ModelSerializer):
+    class SimpleCustomerSummarySerializer(serializers.ModelSerializer):
         class Meta:
             model = CustomerInfo
             fields = read_only_fields = ("name", "email")
 
     user = OrderAdminSerializer.SimpleUserSerializer(read_only=True)
-    customer_info = CustomerSummarySerializer(read_only=True, allow_null=True)
+    customer_info = SimpleCustomerSummarySerializer(read_only=True, allow_null=True)
     current_paid_price = serializers.IntegerField(read_only=True)
     current_status = serializers.CharField(read_only=True)
     first_paid_at = serializers.DateTimeField(read_only=True)
@@ -407,6 +407,16 @@ class OrderProductRelationTagAdminSerializer(BaseAbstractSerializer, JsonSchemaS
     class Meta:
         model = OrderProductRelationTag
         fields = COMMON_ADMIN_FIELDS + ("code", "name", "priority", "assigned_count")
+
+
+class OrderProductRelationTagAssignRequestSerializer(serializers.Serializer):
+    # 알 수 없는 값을 false 로 읽으면 확인 요청이 실제로 태그를 바꾼다.
+    dry_run = serializers.BooleanField(default=False, help_text="true 면 바꾸지 않고 대상 건수만 돌려준다")
+
+
+class OrderImportResultSerializer(serializers.Serializer):
+    order_ids = serializers.ListField(child=serializers.UUIDField())
+    import_batch = serializers.UUIDField(help_text="주문 목록의 import_batch 조건에 쓰는 값")
 
 
 class OrderProductRelationTagAssignResultSerializer(serializers.Serializer):

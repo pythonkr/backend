@@ -222,4 +222,4 @@ def test_import_records_donation_in_paid_price_so_order_can_be_refunded(customer
     order = serializer.save().order
 
     assert order.payment_histories.get().price == ticket_product.price + 5000
-    assert order.find_not_fully_refundable_reason(without_pg=True) is None
+    assert order.get_not_fully_refundable_reason(without_pg=True) is None
