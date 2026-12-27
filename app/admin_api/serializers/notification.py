@@ -7,7 +7,7 @@ from core.serializer.json_schema_serializer import JsonSchemaSerializer
 from django.template import TemplateSyntaxError
 from drf_spectacular.utils import extend_schema_field
 from notification.channels import NotificationChannel, is_auto_send_template
-from notification.failures import FailureCategory, classify_failure
+from notification.failures import FailureCategory
 from notification.models import (
     EmailNotificationHistory,
     EmailNotificationHistorySentTo,
@@ -79,7 +79,7 @@ class _NotiHistorySentToAdminSerializerBase(BaseAbstractSerializer, JsonSchemaSe
 
     @extend_schema_field(serializers.ChoiceField(choices=FailureCategory.choices, allow_null=True))
     def get_failure_category(self, obj: NotificationHistorySentToBase) -> str | None:
-        return classify_failure(obj.failure_reason) if obj.status == NotificationStatus.FAILED else None
+        return obj.failure_category if obj.status == NotificationStatus.FAILED else None
 
 
 class EmailNotificationHistorySentToAdminSerializer(_NotiHistorySentToAdminSerializerBase):

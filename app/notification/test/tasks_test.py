@@ -1,7 +1,9 @@
 import logging
 from unittest.mock import patch
 
+import httpx
 import pytest
+from notification.failures import FailureCategory
 from notification.models import EmailNotificationHistory, EmailNotificationHistorySentTo, EmailNotificationTemplate
 from notification.models.base import NotificationStatus
 from notification.tasks import send_notification_to_recipient
@@ -90,11 +92,11 @@ def test_task_force_bypasses_status_guard(sent_to):
 @pytest.mark.django_db
 def test_task_marks_failed_and_propagates_external_failure(sent_to):
     with patch.object(EmailNotificationHistory, "client") as mock_client:
-        mock_client.send_message.side_effect = RuntimeError("api down")
-        with pytest.raises(RuntimeError, match="api down"):
+        mock_client.send_message.side_effect = httpx.ConnectTimeout("api down")
+        with pytest.raises(httpx.ConnectTimeout, match="api down"):
             send_notification_to_recipient(LABEL, sent_to.id)
     sent_to.refresh_from_db()
-    assert sent_to.status == NotificationStatus.FAILED
+    assert (sent_to.status, sent_to.failure_category) == (NotificationStatus.FAILED, FailureCategory.CONNECTION)
 
 
 @pytest.mark.django_db

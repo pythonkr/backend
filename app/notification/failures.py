@@ -1,14 +1,19 @@
-from re import compile as re_compile
-
-from django.db import models
-
-# NHN 수신번호 오류(-2019)와 SMTP 수신자 거부는 연락처를 고쳐야 한다.
-_INVALID_RECIPIENT_RE = re_compile(r"=-2019 |RecipientNo is invalid|SMTPRecipientsRefused")
-_CONNECTION_RE = re_compile(
-    r"SMTP(?:SenderRefused|ServerDisconnected|ConnectError|AuthenticationError)|"
-    r"httpx\.(?:ConnectError|ConnectTimeout|ReadTimeout|RemoteProtocolError|PoolTimeout)|TimeoutError|ConnectionError"
+from smtplib import (
+    SMTPAuthenticationError,
+    SMTPConnectError,
+    SMTPRecipientsRefused,
+    SMTPSenderRefused,
+    SMTPServerDisconnected,
 )
-_TEMPLATE_RE = re_compile(r"required context variables|invalid template_data|TemplateSyntaxError")
+
+import httpx
+from core.external_apis.__interface__ import NotificationRecipientError, NotificationSendError
+from django.db import models
+from django.template import TemplateSyntaxError
+
+
+class NotificationTemplateError(ValueError):
+    """템플릿 데이터나 변수가 맞지 않아 보낼 내용을 만들지 못한 경우."""
 
 
 class FailureCategory(models.TextChoices):
@@ -19,17 +24,25 @@ class FailureCategory(models.TextChoices):
     UNKNOWN = "unknown", "기타"
 
 
-def classify_failure(failure_reason: str | None) -> FailureCategory | None:
-    """저장된 traceback 의 마지막 줄(예외 종류와 메시지)로 실패를 나눈다."""
-    if not failure_reason or not (lines := failure_reason.strip().splitlines()):
-        return None
-    last_line = lines[-1]
-    if _INVALID_RECIPIENT_RE.search(last_line):
+_CONNECTION_ERRORS = (
+    httpx.TransportError,
+    SMTPConnectError,
+    SMTPServerDisconnected,
+    SMTPAuthenticationError,
+    SMTPSenderRefused,
+    ConnectionError,
+    TimeoutError,
+)
+
+
+def classify_failure(error: BaseException) -> FailureCategory:
+    # SMTPRecipientsRefused 도 OSError 라 연결 오류보다 먼저 본다.
+    if isinstance(error, (NotificationRecipientError, SMTPRecipientsRefused)):
         return FailureCategory.INVALID_RECIPIENT
-    if _CONNECTION_RE.search(last_line):
-        return FailureCategory.CONNECTION
-    if _TEMPLATE_RE.search(last_line):
+    if isinstance(error, (NotificationTemplateError, TemplateSyntaxError)):
         return FailureCategory.TEMPLATE
-    if "NotificationSendError" in last_line:
+    if isinstance(error, NotificationSendError):
         return FailureCategory.REJECTED
+    if isinstance(error, _CONNECTION_ERRORS):
+        return FailureCategory.CONNECTION
     return FailureCategory.UNKNOWN

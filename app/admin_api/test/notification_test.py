@@ -866,9 +866,7 @@ def test_history_list_summarises_recipients_and_sender(api_client, mixed_histori
 
 @pytest.mark.django_db
 def test_history_detail_shows_template_title_and_failure_category(api_client, email_history):
-    email_history.sent_to_list.update(
-        status=NotificationStatus.FAILED, failure_reason="Traceback\\nhttpx.ConnectTimeout: timed out"
-    )
+    email_history.sent_to_list.update(status=NotificationStatus.FAILED, failure_category="connection")
 
     body = api_client.get(reverse("v1:admin-notification-email-history-detail", kwargs={"pk": email_history.id})).json()
 

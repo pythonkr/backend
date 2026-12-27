@@ -15,6 +15,10 @@ class NotificationSendError(Exception):
     """발송 채널이 HTTP 200을 주면서도 응답 본문 기준으로 발송을 거부한 경우."""
 
 
+class NotificationRecipientError(NotificationSendError):
+    """수신처가 잘못돼 거부된 경우. 연락처를 고쳐야 한다."""
+
+
 class NotificationServiceInterface(ABC):
     @abstractmethod
     def send_message(self, *, data: SendParameters) -> None: ...

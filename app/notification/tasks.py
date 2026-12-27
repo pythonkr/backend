@@ -3,6 +3,7 @@ from traceback import format_exc
 
 from celery import shared_task
 from django.apps import apps
+from notification.failures import classify_failure
 from notification.models.base import NotificationStatus, slack_logger
 
 
@@ -25,11 +26,11 @@ def send_notification_to_recipient(model_label: str, sent_to_id: str, force: boo
 
     try:
         sent_to.send(force=force)
-    except Exception:
+    except Exception as error:
         sent_to.refresh_from_db(fields=["status"])
         if sent_to.status != NotificationStatus.FAILED:
             sent_to_class.objects.filter(pk=sent_to_id).update(
-                status=NotificationStatus.FAILED, failure_reason=format_exc()
+                status=NotificationStatus.FAILED, failure_reason=format_exc(), failure_category=classify_failure(error)
             )
             slack_logger.exception(
                 "Batch send unexpected error: history_id=%s recipient=%s",

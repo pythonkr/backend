@@ -3,6 +3,7 @@ from logging import getLogger
 from typing import Any, TypedDict, cast
 
 from core.external_apis.__interface__ import NotificationSendError, NotificationServiceInterface, SendParameters
+from core.external_apis.nhn_cloud import send_results_error
 from django.conf import settings
 from httpx import Client
 
@@ -52,8 +53,7 @@ class NHNCloudSMSClient(NotificationServiceInterface):
         # SMS는 개별 수신자 실패 시에도 header는 성공이므로 sendResultList까지 검증해야 한다.
         send_results = ((result.get("body") or {}).get("data") or {}).get("sendResultList", [])
         if failed := [r for r in send_results if r.get("resultCode") != 0]:
-            detail = "; ".join(f"{r.get('recipientNo')}={r.get('resultCode')} {r.get('resultMessage')}" for r in failed)
-            raise NotificationSendError(f"SMS send failed: {detail}")
+            raise send_results_error("SMS send failed", failed)
         if not result.get("header", {}).get("isSuccessful"):
             raise NotificationSendError(f"SMS request failed: {result.get('header')}")
 

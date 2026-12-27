@@ -2,7 +2,7 @@ import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
-from core.external_apis.__interface__ import NotificationSendError, SendParameters
+from core.external_apis.__interface__ import NotificationRecipientError, NotificationSendError, SendParameters
 from core.external_apis.nhn_cloud.sms import nhn_cloud_sms_client
 
 
@@ -125,4 +125,19 @@ def test_send_message_raises_cleanly_when_body_is_null(mock_session):
         "body": {"data": None},
     }
     with pytest.raises(NotificationSendError, match="SMS"):
+        nhn_cloud_sms_client.send_message(data=_params())
+
+
+def test_send_message_raises_recipient_error_for_invalid_number(mock_session):
+    mock_session.post.return_value.json.return_value = {
+        "header": {"isSuccessful": True, "resultCode": 0, "resultMessage": "SUCCESS"},
+        "body": {
+            "data": {
+                "sendResultList": [
+                    {"recipientNo": "+8869", "resultCode": -2019, "resultMessage": "RecipientNo is invalid."}
+                ]
+            }
+        },
+    }
+    with pytest.raises(NotificationRecipientError, match="-2019"):
         nhn_cloud_sms_client.send_message(data=_params())

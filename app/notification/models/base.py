@@ -13,6 +13,7 @@ from django.template import Context, Template
 from django.template.base import VariableNode
 from django.template.loader import get_template
 from django.utils import timezone
+from notification.failures import FailureCategory, NotificationTemplateError, classify_failure
 
 if TYPE_CHECKING:
     from django.db.models.manager import RelatedManager
@@ -272,6 +273,7 @@ class NotificationHistorySentToBase(BaseAbstractModel):
         db_index=True,
     )
     failure_reason = models.TextField(null=True, blank=True)
+    failure_category = models.CharField(max_length=32, choices=FailureCategory.choices, null=True, blank=True)
 
     class Meta:
         abstract = True
@@ -295,7 +297,7 @@ class NotificationHistorySentToBase(BaseAbstractModel):
             parsed = None
 
         if not isinstance(parsed, dict):
-            raise ValueError(
+            raise NotificationTemplateError(
                 f"Notification (template_code={self.history.template_code or '-'}) has invalid template_data: "
                 f"expected a JSON object, got {type(parsed).__name__ if parsed is not None else 'non-JSON text'}.",
             )
@@ -311,7 +313,7 @@ class NotificationHistorySentToBase(BaseAbstractModel):
         # render()를 거치지 않는 채널(예: Kakao templateParameter)에서도 외부 호출 전에 fail-fast 보장.
         missing = self._required_template_variables(self._parsed_template_data()) - self.context.keys()
         if missing:
-            raise ValueError(
+            raise NotificationTemplateError(
                 f"Notification (template_code={self.history.template_code or '-'}) rendered "
                 f"without required context variables: {sorted(missing)}",
             )
@@ -333,7 +335,7 @@ class NotificationHistorySentToBase(BaseAbstractModel):
         missing = self._required_template_variables(payload) - rendered_context.keys()
 
         if missing and undef_var is UnhandledVariableHandling.RAISE:
-            raise ValueError(
+            raise NotificationTemplateError(
                 f"Notification (template_code={self.history.template_code or '-'}) rendered "
                 f"without required context variables: {sorted(missing)}",
             )
@@ -382,14 +384,15 @@ class NotificationHistorySentToBase(BaseAbstractModel):
         claim = type(self).objects.filter(pk=self.pk)
         if not force:
             claim = claim.filter(status__in=(NotificationStatus.CREATED, NotificationStatus.FAILED))
-        if not claim.update(status=NotificationStatus.SENDING, failure_reason=None):
+        if not claim.update(status=NotificationStatus.SENDING, failure_reason=None, failure_category=None):
             return
 
         try:
             self.history.client.send_message(data=self.build_send_parameters())
-        except Exception:
+        except Exception as error:
             self.status, self.failure_reason = NotificationStatus.FAILED, format_exc()
-            self.save(update_fields=["status", "failure_reason"])
+            self.failure_category = classify_failure(error)
+            self.save(update_fields=["status", "failure_reason", "failure_category"])
             slack_logger.exception(
                 "Notification send failed: history_id=%s template_code=%s recipient=%s",
                 self.history.id,
