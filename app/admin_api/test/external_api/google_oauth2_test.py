@@ -3,10 +3,12 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from core.const.system import SYSTEM_ID
 from django.urls import reverse
 from external_api.google_oauth2.models import GoogleOAuth2
 from httpx import HTTPError
 from rest_framework.test import APIClient
+from user.models import UserExt
 
 SERIALIZER_PATH = "admin_api.serializers.external_api.google_oauth2"
 
@@ -240,6 +242,8 @@ def test_access_token_fills_missing_email_for_older_records(api_client, google_o
 
 @pytest.mark.django_db
 def test_oauth_redirect_stores_account_email(client):
+    # 익명 요청의 작성자는 get_current_user() 가 SYSTEM_ID 로 찾는 시스템 계정이다.
+    system = UserExt.objects.create(id=SYSTEM_ID, username="system-user")
     session = client.session
     session["google_oauth2_state"] = "st"
     session.save()
@@ -252,7 +256,8 @@ def test_oauth_redirect_stores_account_email(client):
         response = client.get(reverse("v1:google-oauth2-redirect"), {"code": "c", "state": "st"})
 
     assert response.status_code == http.HTTPStatus.OK, response.content
-    assert GoogleOAuth2.objects.get(refresh_token="rt-cb").email == "mail@pycon.kr"  # nosec: B106
+    record = GoogleOAuth2.objects.get(refresh_token="rt-cb")  # nosec: B106
+    assert (record.email, record.created_by) == ("mail@pycon.kr", system)
     mock_email.assert_called_once_with("at-cb")
 
 

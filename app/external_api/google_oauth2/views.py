@@ -12,7 +12,6 @@ from drf_standardized_errors.openapi_serializers import (
 )
 from external_api.google_oauth2.models import GoogleOAuth2
 from rest_framework import decorators, permissions, request, response, status, viewsets
-from user.models import UserExt
 
 logger = getLogger(__name__)
 
@@ -72,11 +71,8 @@ class GoogleOAuth2ViewSet(viewsets.ViewSet):
         try:
             credentials = fetch_credentials(flow, code)
             email = fetch_token_email(credentials.token)
-            system = UserExt.get_system_user()
             GoogleOAuth2.objects.update_or_create(
-                refresh_token=credentials.refresh_token,
-                defaults={"email": email} if email else {},
-                create_defaults={"email": email, "created_by": system, "updated_by": system},
+                refresh_token=credentials.refresh_token, defaults={"email": email} if email else {}
             )
             return response.Response({"detail": "Google OAuth setup completed successfully."})
         except Exception as e:
