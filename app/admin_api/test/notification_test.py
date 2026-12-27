@@ -960,3 +960,20 @@ def test_sms_test_send_needs_phone_on_account(api_client, superuser, sms_templat
     superuser.phone = "01012345678"
     superuser.save(update_fields=["phone"])
     assert api_client.post(url, payload, format="json").status_code == http.HTTPStatus.CREATED
+
+
+@pytest.mark.django_db
+def test_sms_test_send_rejects_landline_account_phone(api_client, superuser, sms_template):
+    superuser.phone = "021234567"
+    superuser.save(update_fields=["phone"])
+    url = reverse("v1:admin-notification-sms-history-list")
+    payload = {
+        "template": str(sms_template.id),
+        "is_test": True,
+        "sent_to_list": [{"recipient": "021234567", "context": {"name": "a"}}],
+    }
+
+    response = api_client.post(url, payload, format="json")
+
+    assert response.status_code == http.HTTPStatus.BAD_REQUEST
+    assert "휴대폰 번호로만" in str(response.json())

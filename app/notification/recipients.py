@@ -53,10 +53,20 @@ def get_recipient_error(channel: NotificationChannel, recipient: str) -> str | N
 
     if (number := _parse_phone(recipient)) is None or not phonenumbers.is_valid_number(number):
         return "전화번호 형식이 올바르지 않습니다."
+    if number.country_code == _KOREA_COUNTRY_CODE:
+        if phonenumbers.number_type(number) != phonenumbers.PhoneNumberType.MOBILE:
+            return "문자·알림톡은 휴대폰 번호로만 보낼 수 있습니다."
+        return None
     # NHN SMS 는 해외 번호를 -2019 로 거부하지만 알림톡은 받는다.
-    if number.country_code != _KOREA_COUNTRY_CODE and channel is NotificationChannel.NHN_CLOUD_SMS:
+    if channel is NotificationChannel.NHN_CLOUD_SMS:
         return "해외 번호로는 문자를 보낼 수 없습니다."
     return None
+
+
+def is_domestic_phone(value: str) -> bool:
+    return (number := _parse_phone(value)) is not None and (
+        number.country_code == _KOREA_COUNTRY_CODE and phonenumbers.is_valid_number(number)
+    )
 
 
 def get_own_contact(channel: NotificationChannel, user: UserExt) -> str:

@@ -33,6 +33,8 @@ from user.models import UserExt
 
 def require_own_contact(channel: NotificationChannel, user: UserExt, field: str) -> str:
     if own := get_own_contact(channel, user):
+        if error := get_recipient_error(channel, own):
+            raise serializers.ValidationError({field: f"계정에 저장한 연락처로 시험 발송할 수 없습니다: {error}"})
         return own
     if channel is NotificationChannel.EMAIL:
         raise serializers.ValidationError({field: "계정에 이메일이 없어 시험 발송을 받을 수 없습니다."})

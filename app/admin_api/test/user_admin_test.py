@@ -98,3 +98,12 @@ def test_admin_user_email_filter_finds_secondary_addresses(api_client):
     rows = api_client.get(reverse("v1:admin-user-list"), {"email": "alt@"}).json()["results"]
 
     assert [r["username"] for r in rows] == ["owner"]
+
+
+@pytest.mark.django_db
+def test_admin_phone_accepts_domestic_landline(api_client, superuser):
+    response = api_client.patch(
+        reverse("v1:admin-user-detail", kwargs={"pk": superuser.pk}), {"phone": "02-123-4567"}, format="json"
+    )
+
+    assert (response.status_code, response.json()["phone"]) == (http.HTTPStatus.OK, "021234567")

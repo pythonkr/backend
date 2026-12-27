@@ -14,7 +14,7 @@ from core.serializer.nested_model_serializer import NestedFieldModelSerializer, 
 from core.serializer.read_only_serializer import ReadOnlyModelSerializer
 from core.util.thread_local import get_current_user
 from notification.channels import NotificationChannel
-from notification.recipients import get_recipient_error, normalize_recipient
+from notification.recipients import is_domestic_phone, normalize_recipient
 from rest_framework import serializers
 from rest_framework.fields import empty
 from user.models import UserExt
@@ -115,8 +115,8 @@ class UserAdminSerializer(JsonSchemaSerializer, NestedFieldModelSerializer):
         if not value:
             return None
         phone = normalize_recipient(NotificationChannel.NHN_CLOUD_SMS, value)
-        if get_recipient_error(NotificationChannel.NHN_CLOUD_SMS, phone):
-            raise serializers.ValidationError("문자를 받을 수 있는 국내 휴대폰 번호를 입력해 주세요.")
+        if not is_domestic_phone(phone):
+            raise serializers.ValidationError("국내 전화번호를 입력해 주세요.")
         return phone
 
     def validate_email_addresses(self, value: list[dict]) -> list[dict]:
