@@ -398,3 +398,13 @@ def test_option_taken_count_excludes_opor_under_soft_deleted_opr(customer_user, 
     opr.delete()
 
     assert option.get_user_taken_stock_count(user=customer_user, include_cart=True, include_purchased=True) == 0
+
+
+@pytest.mark.django_db
+def test_option_group_stays_available_when_only_some_options_are_closed(option_group):
+    option_group.min_quantity_per_product = 1
+    option_group.save(update_fields=["min_quantity_per_product"])
+    option_group.options.create(name="M", stock=-1)
+    option_group.options.create(name="L", stock=3)
+
+    assert OptionGroup.objects.get(pk=option_group.pk).is_group_stock_available()

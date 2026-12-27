@@ -1,6 +1,3 @@
-import uuid
-from collections.abc import Iterator
-
 import pytest
 from cms.models import Page, Section
 from django.contrib.contenttypes.models import ContentType
@@ -27,14 +24,16 @@ def test_public_file_list_searches_file_name(api_client):
     assert [row["id"] for row in response.json()["results"]] == [str(logo.id)]
 
 
+@pytest.fixture(autouse=True)
+def _media_root(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+
+
 @pytest.fixture
-def stored_file(db) -> Iterator[PublicFile]:
-    # 저장소 파일은 실행 사이에 남으므로 이름이 겹치지 않게 한다.
-    file = PublicFile.objects.create(
-        file=ContentFile(b"a", name=f"to-delete-{uuid.uuid4().hex}.png"), mimetype="image/png", hash="a", size=1
+def stored_file(db) -> PublicFile:
+    return PublicFile.objects.create(
+        file=ContentFile(b"a", name="to-delete.png"), mimetype="image/png", hash="a", size=1
     )
-    yield file
-    file.file.storage.delete(file.file.name)
 
 
 def _delete(api_client, file: PublicFile):
@@ -106,13 +105,10 @@ def test_file_only_referenced_by_deleted_data_is_hidden_but_kept_in_storage(
 @pytest.mark.django_db
 def test_file_whose_encoded_url_is_in_other_markdown_is_kept(api_client):
     korean = PublicFile.objects.create(
-        file=ContentFile(b"a", name=f"행사 사진 {uuid.uuid4().hex}.png"), mimetype="image/png", hash="a", size=1
+        file=ContentFile(b"a", name="행사 사진.png"), mimetype="image/png", hash="a", size=1
     )
     baker.make(Sponsor, description_ko=f"![]({korean.file.url})")
 
-    try:
-        detail = _delete(api_client, korean).json()["errors"][0]["detail"]
-    finally:
-        korean.file.storage.delete(korean.file.name)
+    detail = _delete(api_client, korean).json()["errors"][0]["detail"]
 
     assert "후원사 본문에 붙인 주소 1건" in detail

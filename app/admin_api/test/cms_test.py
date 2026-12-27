@@ -317,6 +317,65 @@ def test_destroy_sitemap_with_children_rejected_until_children_are_gone(api_clie
     assert api_client.delete(url).status_code == http.HTTPStatus.NO_CONTENT
 
 
+@pytest.mark.django_db
+def test_destroy_domain_group_shows_blocked_reason_in_list(api_client, superuser, domain_group, guard_group):
+    Sitemap.objects.create(
+        name="r1", domain_group=domain_group, route_code="", created_by=superuser, updated_by=superuser
+    )
+    Sitemap.objects.create(
+        name="r2", domain_group=domain_group, route_code="x", created_by=superuser, updated_by=superuser
+    )
+    Sitemap.objects.create(
+        name="root", domain_group=guard_group, route_code="", created_by=superuser, updated_by=superuser
+    )
+
+    rows = {r["id"]: r for r in api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]}
+
+    assert rows[str(domain_group.id)]["delete_blocked_reason"]
+    assert rows[str(guard_group.id)]["delete_blocked_reason"] is None
+    assert (
+        api_client.delete(reverse("v1:admin-domain-group-detail", kwargs={"pk": guard_group.id})).status_code
+        == http.HTTPStatus.NO_CONTENT
+    )
+
+
+@pytest.mark.django_db
+def test_destroy_last_domain_group_shows_blocked_reason(api_client, domain_group):
+    [row] = api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]
+
+    assert row["delete_blocked_reason"] == "마지막 도메인 그룹은 삭제할 수 없습니다."
+
+
+@pytest.mark.django_db
+def test_destroy_domain_group_rejected_when_lone_root_has_child_in_another_group(api_client, superuser, guard_group):
+    group = DomainGroup.objects.create(name="A", domains=["a.pycon.kr"], created_by=superuser, updated_by=superuser)
+    root = Sitemap.objects.create(
+        name="root",
+        domain_group=group,
+        route_code="",
+        external_link="https://e.com",
+        created_by=superuser,
+        updated_by=superuser,
+    )
+    Sitemap.objects.create(
+        name="child",
+        domain_group=guard_group,
+        route_code="c",
+        parent_sitemap=root,
+        external_link="https://e.com",
+        created_by=superuser,
+        updated_by=superuser,
+    )
+
+    listed = {row["id"]: row for row in api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]}
+    response = api_client.delete(reverse("v1:admin-domain-group-detail", kwargs={"pk": group.id}))
+
+    assert listed[str(group.id)]["delete_blocked_reason"] is not None
+    assert response.status_code == http.HTTPStatus.BAD_REQUEST
+    root.refresh_from_db()
+    assert root.deleted_at is None
+
+
 # ---- Sitemap admin serializer exposes domain_group --------------------------
 
 
@@ -559,32 +618,6 @@ def test_page_selectables_declare_updated_at(api_client):
 
 
 @pytest.mark.django_db
-def test_domain_group_shows_why_it_cannot_be_deleted(api_client, superuser, domain_group, guard_group):
-    Sitemap.objects.create(
-        name="r1", domain_group=domain_group, route_code="", created_by=superuser, updated_by=superuser
-    )
-    Sitemap.objects.create(
-        name="r2", domain_group=domain_group, route_code="x", created_by=superuser, updated_by=superuser
-    )
-    Sitemap.objects.create(
-        name="root", domain_group=guard_group, route_code="", created_by=superuser, updated_by=superuser
-    )
-
-    rows = {r["id"]: r for r in api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]}
-
-    assert rows[str(domain_group.id)]["delete_blocked_reason"]
-    assert rows[str(guard_group.id)]["delete_blocked_reason"] is None
-    assert api_client.delete(reverse("v1:admin-domain-group-detail", kwargs={"pk": guard_group.id})).status_code == 204
-
-
-@pytest.mark.django_db
-def test_last_domain_group_shows_why_it_cannot_be_deleted(api_client, domain_group):
-    [row] = api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]
-
-    assert row["delete_blocked_reason"] == "마지막 도메인 그룹은 삭제할 수 없습니다."
-
-
-@pytest.mark.django_db
 def test_page_selectables_show_linked_menu_addresses_without_n_plus_one(
     api_client, superuser, domain_group, django_assert_max_num_queries
 ):
@@ -593,15 +626,28 @@ def test_page_selectables_show_linked_menu_addresses_without_n_plus_one(
     def make_linked_page(title: str) -> Page:
         page = Page.objects.create(title=title, subtitle="s", created_by=superuser, updated_by=superuser)
         parent = Sitemap.objects.create(
-            name=f"{title}-p", domain_group=domain_group, route_code=f"{title}-p", external_link="https://e.com"
+            name=f"{title}-p",
+            domain_group=domain_group,
+            route_code=f"{title}-p",
+            external_link="https://e.com",
+            created_by=superuser,
+            updated_by=superuser,
         )
         Sitemap.objects.create(
-            name=title, domain_group=domain_group, parent_sitemap=parent, route_code=title, page=page
+            name=title,
+            domain_group=domain_group,
+            parent_sitemap=parent,
+            route_code=title,
+            page=page,
+            created_by=superuser,
+            updated_by=superuser,
         )
         return page
 
     linked = make_linked_page("coc")
-    removed = Sitemap.objects.create(name="old", domain_group=domain_group, route_code="old", page=linked)
+    removed = Sitemap.objects.create(
+        name="old", domain_group=domain_group, route_code="old", page=linked, created_by=superuser, updated_by=superuser
+    )
     removed.delete()
     Page.objects.create(title="orphan", subtitle="s", created_by=superuser, updated_by=superuser)
 
@@ -616,27 +662,25 @@ def test_page_selectables_show_linked_menu_addresses_without_n_plus_one(
 
 
 @pytest.mark.django_db
-def test_domain_group_lone_root_with_child_in_another_group_cannot_be_deleted(api_client, superuser, guard_group):
-    group = DomainGroup.objects.create(name="A", domains=["a.pycon.kr"], created_by=superuser, updated_by=superuser)
-    root = Sitemap.objects.create(name="root", domain_group=group, route_code="", external_link="https://e.com")
-    Sitemap.objects.create(
-        name="child", domain_group=guard_group, route_code="c", parent_sitemap=root, external_link="https://e.com"
-    )
-
-    listed = {row["id"]: row for row in api_client.get(reverse("v1:admin-domain-group-list")).json()["results"]}
-    response = api_client.delete(reverse("v1:admin-domain-group-detail", kwargs={"pk": group.id}))
-
-    assert listed[str(group.id)]["delete_blocked_reason"] is not None
-    assert response.status_code == http.HTTPStatus.BAD_REQUEST
-    root.refresh_from_db()
-    assert root.deleted_at is None
-
-
-@pytest.mark.django_db
 def test_page_linked_route_under_home_menu_has_single_slash(api_client, superuser, domain_group):
     page = Page.objects.create(title="about", subtitle="s", created_by=superuser, updated_by=superuser)
-    home = Sitemap.objects.create(name="home", domain_group=domain_group, route_code="", external_link="https://e.com")
-    Sitemap.objects.create(name="about", domain_group=domain_group, parent_sitemap=home, route_code="about", page=page)
+    home = Sitemap.objects.create(
+        name="home",
+        domain_group=domain_group,
+        route_code="",
+        external_link="https://e.com",
+        created_by=superuser,
+        updated_by=superuser,
+    )
+    Sitemap.objects.create(
+        name="about",
+        domain_group=domain_group,
+        parent_sitemap=home,
+        route_code="about",
+        page=page,
+        created_by=superuser,
+        updated_by=superuser,
+    )
 
     rows = api_client.get(reverse("v1:admin-page-response-selectables")).json()["results"]
 

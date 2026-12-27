@@ -1,15 +1,14 @@
-import json
 import uuid
 
 import pytest
-from admin_api.test.helpers import OrderProductNotificationsAdminApi
+from admin_api.test.helpers import OrderProductNotificationsAdminApi, OrdersAdminApi
 from django.urls import reverse
-from notification.models import EmailNotificationTemplate
 from rest_framework.status import (
     HTTP_200_OK,
     HTTP_201_CREATED,
     HTTP_400_BAD_REQUEST,
     HTTP_403_FORBIDDEN,
+    HTTP_404_NOT_FOUND,
 )
 from shop.order.models import OrderProductRelationTag
 
@@ -157,7 +156,9 @@ def test_tag_list_shows_how_many_order_products_have_the_tag(api_client, speaker
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(("value", "expected_status"), [("yes", 200), ("on", 200), ("maybe", 400)])
+@pytest.mark.parametrize(
+    ("value", "expected_status"), [("yes", HTTP_200_OK), ("on", HTTP_200_OK), ("maybe", HTTP_400_BAD_REQUEST)]
+)
 def test_assign_dry_run_accepts_drf_booleans_and_rejects_unknown(
     api_client, speaker_tag, order_factory, value, expected_status
 ):
@@ -185,20 +186,19 @@ def test_dry_run_on_missing_tag_is_404(api_client, order_factory):
 
     response = api_client.post(f"{_assign_url(uuid.uuid4())}?order_id={order.id}&dry_run=true")
 
-    assert response.status_code == 404
+    assert response.status_code == HTTP_404_NOT_FOUND
 
 
 @pytest.mark.django_db
-def test_order_list_and_product_notifications_filter_by_tag(api_client, speaker_tag, order_factory):
-    template = EmailNotificationTemplate.objects.create(
-        code="tag-notice", title="t", sent_from="from@example.com", data=json.dumps({"title": "t", "body": "b"})
-    )
+def test_order_list_and_product_notifications_filter_by_tag(
+    api_client, speaker_tag, order_factory, order_email_template
+):
     tagged, _ = order_factory(status="completed"), order_factory(status="completed")
     speaker_tag.order_product_relations.add(tagged.products.get())
 
-    orders = api_client.get(reverse("v1:admin-shop-order-list"), {"tag_id": str(speaker_tag.id)}).json()["results"]
+    orders = OrdersAdminApi(http_client=api_client).list({"tag_id": str(speaker_tag.id)}).json()["results"]
     preview = OrderProductNotificationsAdminApi(http_client=api_client).preview(
-        {"channel": "email", "template_id": str(template.id)}, params={"tag_id": str(speaker_tag.id)}
+        {"channel": "email", "template_id": str(order_email_template.id)}, params={"tag_id": str(speaker_tag.id)}
     )
 
     assert [o["id"] for o in orders] == [str(tagged.id)]

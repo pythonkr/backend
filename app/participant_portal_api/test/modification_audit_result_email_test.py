@@ -36,6 +36,12 @@ def _templates(db):
         )
 
 
+def _portal_client(user: UserExt) -> APIClient:
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return client
+
+
 def _create_audit(requester: UserExt, instance) -> ModificationAudit:
     audit = ModificationAudit.objects.create(
         instance_type=ContentType.objects.get_for_model(instance),
@@ -167,7 +173,6 @@ def test_concurrent_results_apply_only_once(monkeypatch, audit, superuser, reque
 
 @pytest.fixture
 def final_account(requester):
-    """requester → middle → final 로 두 번 병합하는 함수. 최종 계정을 반환한다."""
 
     def _merge() -> UserExt:
         UserExt.objects.filter(pk=requester.pk).update(email="")
@@ -181,12 +186,6 @@ def final_account(requester):
         return final
 
     return _merge
-
-
-def _portal_client(user: UserExt) -> APIClient:
-    client = APIClient()
-    client.force_authenticate(user=user)
-    return client
 
 
 def test_merged_requester_gets_mail_and_can_open_presentation_audit(review, requester, final_account):
@@ -227,29 +226,3 @@ def test_profile_audit_of_merged_account_can_only_be_rejected(review, admin_clie
 
     review(audit, "reject", {"reason": "병합된 계정"})
     assert mail.outbox[0].to == ["final@example.com"]
-
-
-def test_admin_audit_list_shows_requester_and_filters_by_type(admin_client, audit, requester):
-    url = "/v1/admin-api/participant_portal_api/modificationaudit/"
-
-    [row] = admin_client.get(url, {"instance_type": "presentation"}).json()["results"]
-
-    assert row["requester_id"] == requester.id
-    assert admin_client.get(url, {"instance_type": "userext"}).json()["results"] == []
-    assert admin_client.get(url, {"instance_type": "unknown"}).status_code == status.HTTP_400_BAD_REQUEST
-
-
-def test_admin_audit_list_resolves_merged_requesters_without_extra_queries(
-    admin_client, audit, requester, django_assert_max_num_queries
-):
-    url = "/v1/admin-api/participant_portal_api/modificationaudit/"
-    with django_assert_max_num_queries(20) as captured:
-        admin_client.get(url)
-    baseline = len(captured)
-
-    merged_into = baker.make(UserExt, username="merged-into")
-    UserExt.objects.filter(pk=requester.pk).update(merged_to=merged_into)
-    with django_assert_max_num_queries(baseline) as captured:
-        [row] = admin_client.get(url).json()["results"]
-
-    assert row["requester_id"] == merged_into.id

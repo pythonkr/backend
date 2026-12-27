@@ -11,6 +11,7 @@ from shop.conftest import (  # noqa: F401
     modifiable_option_relation,
     non_ticket_opr,
     non_ticket_product,
+    open_product,
     option,
     option_group,
     order_factory,

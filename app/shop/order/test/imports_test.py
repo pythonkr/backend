@@ -205,21 +205,19 @@ def test_import_supports_custom_response_option_group(customer_user, ticket_prod
 
 
 @pytest.mark.django_db
-def test_import_records_donation_in_paid_price_so_order_can_be_refunded(customer_user, ticket_product):
-    ticket_product.donation_allowed, ticket_product.donation_max_price = True, 10000
-    ticket_product.save()
+def test_import_records_donation_in_paid_price_so_order_can_be_refunded(customer_user, donation_product):
     serializer = OrderProductImportSerializer(
         data={
             "name": "홍길동",
             "phone": "010-1234-5678",
             "email": customer_user.email,
             "organization": "",
-            "product_id": str(ticket_product.id),
+            "product_id": str(donation_product.id),
             "donation_price": 5000,
         }
     )
     assert serializer.is_valid(), serializer.errors
     order = serializer.save().order
 
-    assert order.payment_histories.get().price == ticket_product.price + 5000
+    assert order.payment_histories.get().price == donation_product.price + 5000
     assert order.get_not_fully_refundable_reason(without_pg=True) is None

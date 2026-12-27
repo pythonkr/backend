@@ -9,10 +9,8 @@ from admin_api.serializers.shop.orders import OrderAdminSerializer, OrderListAdm
 from admin_api.test.helpers import OrdersAdminApi
 from admin_api.views.shop.orders import OrderAdminViewSet
 from core.const.shop_error_messages import NotRefundableErrorMessages
-from django.urls import reverse
 from freezegun import freeze_time
 from model_bakery import baker
-from rest_framework import serializers
 from rest_framework.fields import DateTimeField
 from rest_framework.status import (
     HTTP_200_OK,
@@ -251,7 +249,7 @@ def test_admin_refund_product_action_refunds_free_completed_opr_without_portone_
 
 
 @pytest.mark.django_db
-def test_admin_refunds_imported_paid_order_without_portone_cancel(
+def test_admin_refund_action_refunds_imported_paid_order_without_portone_cancel(
     api_client, mock_portone_req_cancel_payment, order_factory
 ):
     order = order_factory(status="completed", imp_id=None)
@@ -265,7 +263,7 @@ def test_admin_refunds_imported_paid_order_without_portone_cancel(
 
 
 @pytest.mark.django_db
-def test_admin_refunds_product_of_imported_paid_order_without_portone_cancel(
+def test_admin_refund_product_action_refunds_imported_paid_opr_without_portone_cancel(
     api_client, ticket_product, mock_portone_req_cancel_payment, order_factory
 ):
     order = order_factory(status="completed", imp_id=None)
@@ -681,7 +679,7 @@ def test_admin_import_csv_returns_created_order_ids(api_client, ticket_product):
 
 
 @pytest.mark.django_db
-def test_admin_order_list_shows_customer_name_and_email(api_client, order_factory):
+def test_admin_list_shows_customer_name_and_email(api_client, order_factory):
     order = order_factory(status="completed")
 
     [row] = OrdersAdminApi(http_client=api_client).list().json()["results"]
@@ -690,9 +688,9 @@ def test_admin_order_list_shows_customer_name_and_email(api_client, order_factor
     assert row["customer_info"] == {"name": "홍길동", "email": "customer@example.com"}
 
 
-@pytest.mark.django_db
 @pytest.mark.parametrize("field", ["id_prefix", "search"])
-def test_admin_order_list_finds_order_by_id_prefix(api_client, order_factory, field):
+@pytest.mark.django_db
+def test_admin_list_filters_by_id_prefix(api_client, order_factory, field):
     order, other = order_factory(status="completed"), order_factory(status="completed")
 
     response = OrdersAdminApi(http_client=api_client).list({field: str(order.id)[:8].upper()})
@@ -701,9 +699,9 @@ def test_admin_order_list_finds_order_by_id_prefix(api_client, order_factory, fi
     assert str(other.id) != str(order.id)
 
 
-@pytest.mark.django_db
 @pytest.mark.parametrize("term", ["홍길", "customer@"])
-def test_admin_order_search_matches_name_and_email(api_client, order_factory, term):
+@pytest.mark.django_db
+def test_admin_list_filters_by_search_on_name_and_email(api_client, order_factory, term):
     order = order_factory(status="completed")
     CustomerInfo.objects.filter(order=order_factory(status="completed")).update(
         name="김철수", email="other@example.com"
@@ -715,19 +713,19 @@ def test_admin_order_search_matches_name_and_email(api_client, order_factory, te
 
 
 @pytest.mark.django_db
-def test_admin_order_detail_shows_refund_deadline_per_product(api_client, order_factory):
+def test_admin_retrieve_shows_refund_deadline_per_product(api_client, order_factory):
     order = order_factory(status="completed")
 
     body = OrdersAdminApi(http_client=api_client).retrieve(order.id).json()
 
     product = order.products.get().product
-    assert body["products"][0]["product"]["refundable_ends_at"] == serializers.DateTimeField().to_representation(
+    assert body["products"][0]["product"]["refundable_ends_at"] == DateTimeField().to_representation(
         product.refundable_ends_at
     )
 
 
 @pytest.mark.django_db
-def test_admin_refund_of_imported_order_still_checks_paid_price(
+def test_admin_refund_action_checks_paid_price_of_imported_order(
     api_client, mock_portone_req_cancel_payment, order_factory
 ):
     order = order_factory(status="completed", imp_id=None)
@@ -741,7 +739,7 @@ def test_admin_refund_of_imported_order_still_checks_paid_price(
 
 
 @pytest.mark.django_db
-def test_admin_import_returns_batch_that_filters_the_imported_orders(
+def test_admin_import_csv_returns_batch_that_filters_the_imported_orders(
     api_client, customer_user, ticket_product, order_factory
 ):
     order_factory(status="completed")
@@ -752,6 +750,6 @@ def test_admin_import_returns_batch_that_filters_the_imported_orders(
         .json()
     )
 
-    listed = api_client.get(reverse("v1:admin-shop-order-list"), {"import_batch": body["import_batch"]}).json()
+    listed = OrdersAdminApi(http_client=api_client).list({"import_batch": body["import_batch"]}).json()
 
     assert sorted(o["id"] for o in listed["results"]) == sorted(body["order_ids"])

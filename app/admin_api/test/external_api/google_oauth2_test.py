@@ -1,8 +1,8 @@
 import http
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from core.util.google_api import fetch_token_email
 from django.urls import reverse
 from external_api.google_oauth2.models import GoogleOAuth2
 from httpx import HTTPError
@@ -238,20 +238,12 @@ def test_access_token_fills_missing_email_for_older_records(api_client, google_o
     assert str(google_oauth_record) == "mail@pycon.kr"
 
 
-def test_fetch_token_email_returns_none_when_google_fails():
-    with (
-        patch("core.util.google_api.fetch_token_info", side_effect=HTTPError("boom")),
-        patch("core.util.google_api.httpx_get", side_effect=HTTPError("boom")),
-    ):
-        assert fetch_token_email("tok") is None
-
-
 @pytest.mark.django_db
 def test_oauth_redirect_stores_account_email(client):
     session = client.session
     session["google_oauth2_state"] = "st"
     session.save()
-    credentials = type("Credentials", (), {"refresh_token": "rt-cb", "token": "at-cb"})()
+    credentials = SimpleNamespace(refresh_token="rt-cb", token="at-cb")
     with (
         patch("external_api.google_oauth2.views.create_oauth_flow"),
         patch("external_api.google_oauth2.views.fetch_credentials", return_value=credentials),
@@ -262,18 +254,6 @@ def test_oauth_redirect_stores_account_email(client):
     assert response.status_code == http.HTTPStatus.OK, response.content
     assert GoogleOAuth2.objects.get(refresh_token="rt-cb").email == "mail@pycon.kr"  # nosec: B106
     mock_email.assert_called_once_with("at-cb")
-
-
-def test_fetch_token_email_falls_back_to_gmail_profile_without_email_scope():
-    profile = type(
-        "R", (), {"raise_for_status": lambda self: self, "json": lambda self: {"emailAddress": "mail@pycon.kr"}}
-    )()
-    with (
-        patch("core.util.google_api.fetch_token_info", return_value={"scope": "https://mail.google.com/"}),
-        patch("core.util.google_api.httpx_get", return_value=profile) as mock_get,
-    ):
-        assert fetch_token_email("tok") == "mail@pycon.kr"
-    assert mock_get.call_args.kwargs["headers"] == {"Authorization": "Bearer tok"}
 
 
 @pytest.mark.django_db

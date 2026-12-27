@@ -16,6 +16,25 @@ from rest_framework.status import (
 )
 from shop.order.models import CustomerInfo, OrderProductRelation, TicketInfo
 
+_UUID = "00000000-0000-0000-0000-000000000000"
+OPR_FILTER_SAMPLES = {
+    **dict.fromkeys(
+        ["id", "order_id", "user_unique_id", "product_id", "category_id", "category_group_id", "event_id"], _UUID
+    ),
+    **dict.fromkeys(["name", "email", "imp_id"], "a"),
+    "user_id": "1",
+    "status": "paid",
+    "order_status": "completed",
+    **dict.fromkeys(["first_paid_at_after", "first_paid_at_before"], "2026-01-01T00:00:00+09:00"),
+    "is_ticket": "true",
+    "price_min": "0",
+    "price_max": "1",
+    "id_prefix": "0000",
+    "search": "a",
+    "tag_id": _UUID,
+    "import_batch": _UUID,
+}
+
 
 @pytest.fixture
 def opr_email_template(superuser) -> EmailNotificationTemplate:
@@ -554,26 +573,6 @@ def test_opr_notification_reports_missing_variables_when_participant_is_unknown(
     assert recipient["missing_variables"] == ["participant_email", "participant_name"]
 
 
-_UUID = "00000000-0000-0000-0000-000000000000"
-OPR_FILTER_SAMPLES = {
-    **dict.fromkeys(
-        ["id", "order_id", "user_unique_id", "product_id", "category_id", "category_group_id", "event_id"], _UUID
-    ),
-    **dict.fromkeys(["name", "email", "imp_id"], "a"),
-    "user_id": "1",
-    "status": "paid",
-    "order_status": "completed",
-    **dict.fromkeys(["first_paid_at_after", "first_paid_at_before"], "2026-01-01T00:00:00+09:00"),
-    "is_ticket": "true",
-    "price_min": "0",
-    "price_max": "1",
-    "id_prefix": "0000",
-    "search": "a",
-    "tag_id": _UUID,
-    "import_batch": _UUID,
-}
-
-
 def test_opr_filter_samples_cover_every_filter():
     assert set(OPR_FILTER_SAMPLES) == set(OrderProductRelationAdminFilterSet.Meta.fields)
 
@@ -589,7 +588,7 @@ def test_opr_notification_preview_accepts_every_filter(api_client, opr_email_tem
 
 
 @pytest.mark.django_db
-def test_opr_test_send_sends_first_target_to_own_email_without_preview(
+def test_opr_notification_test_send_sends_first_target_to_own_email_without_preview(
     api_client, superuser, opr_email_template, two_ticket_order
 ):
     response = OrderProductNotificationsAdminApi(http_client=api_client).send(

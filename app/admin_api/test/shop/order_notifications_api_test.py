@@ -6,6 +6,29 @@ from notification.models.email import EmailNotificationHistory, EmailNotificatio
 from rest_framework.status import HTTP_200_OK, HTTP_201_CREATED, HTTP_400_BAD_REQUEST, HTTP_403_FORBIDDEN
 from shop.order.models import CustomerInfo
 
+_UUID = "00000000-0000-0000-0000-000000000000"
+_TIME = "2026-01-01T00:00:00+09:00"
+ORDER_FILTER_SAMPLES = {
+    **dict.fromkeys(["id", "user_unique_id", "product_id", "category_id", "category_group_id", "event_id"], _UUID),
+    **dict.fromkeys(["name", "email", "imp_id"], "a"),
+    "user_id": "1",
+    "status": "completed",
+    **dict.fromkeys(
+        [
+            f"{field}_{side}"
+            for field in ("created_at", "first_paid_at", "status_changed_at")
+            for side in ("after", "before")
+        ],
+        _TIME,
+    ),
+    "price_min": "0",
+    "price_max": "1",
+    "id_prefix": "0000",
+    "search": "a",
+    "tag_id": _UUID,
+    "import_batch": _UUID,
+}
+
 
 @pytest.mark.django_db
 def test_notification_preview_rejects_non_superuser(customer_client):
@@ -283,30 +306,6 @@ def test_notification_query_count_does_not_grow_with_targets(
     with django_assert_max_num_queries(4):
         detail = api_client.get(reverse("v1:admin-notification-email-history-detail", args=[response.json()["id"]]))
     assert len(detail.json()["sent_to_list"]) == 10
-
-
-_UUID = "00000000-0000-0000-0000-000000000000"
-_TIME = "2026-01-01T00:00:00+09:00"
-ORDER_FILTER_SAMPLES = {
-    **dict.fromkeys(["id", "user_unique_id", "product_id", "category_id", "category_group_id", "event_id"], _UUID),
-    **dict.fromkeys(["name", "email", "imp_id"], "a"),
-    "user_id": "1",
-    "status": "completed",
-    **dict.fromkeys(
-        [
-            f"{field}_{side}"
-            for field in ("created_at", "first_paid_at", "status_changed_at")
-            for side in ("after", "before")
-        ],
-        _TIME,
-    ),
-    "price_min": "0",
-    "price_max": "1",
-    "id_prefix": "0000",
-    "search": "a",
-    "tag_id": _UUID,
-    "import_batch": _UUID,
-}
 
 
 def test_order_filter_samples_cover_every_filter():

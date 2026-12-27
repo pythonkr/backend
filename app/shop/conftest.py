@@ -42,6 +42,7 @@ def _strict_portone_mock(target_attr: str):
 # fixture 는 항상 tz-aware 명시값으로 생성.
 FAR_PAST = datetime(2020, 1, 1, tzinfo=timezone.utc)
 FAR_FUTURE = datetime(2099, 12, 31, tzinfo=timezone.utc)
+PRODUCT_PERIOD_FIELDS = ("visible_starts_at", "visible_ends_at", "orderable_starts_at", "orderable_ends_at")
 
 # 같은 주문의 PaymentHistory 는 동일 PortOne 거래에서 파생되므로 imp_id 가 공유된다.
 _COMPLETED_ORDER_IMP_ID = "imp_test_completed"
@@ -164,6 +165,12 @@ def non_ticket_product(db) -> Product:
         orderable_ends_at=FAR_FUTURE,
         refundable_ends_at=FAR_FUTURE,
     )
+
+
+@pytest.fixture
+def open_product(non_ticket_product) -> Product:
+    Product.objects.filter(pk=non_ticket_product.pk).update(**dict.fromkeys(PRODUCT_PERIOD_FIELDS))
+    return Product.objects.get(pk=non_ticket_product.pk)
 
 
 @pytest.fixture

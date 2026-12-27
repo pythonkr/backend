@@ -10,7 +10,7 @@ from event.presentation.models import (
 from model_bakery import baker
 from user.models import UserExt
 
-URL = "/v1/admin-api/event/presentation/"
+LIST_URL = "/v1/admin-api/event/presentation/"
 
 
 @pytest.fixture
@@ -37,7 +37,9 @@ def _ids(response) -> set[str]:
     [({"title": "type"}, "scheduled"), ({"title": "데이터"}, "unscheduled"), ({"speaker": "발표"}, "scheduled")],
 )
 def test_presentation_list_searches_title_and_speaker(api_client, scheduled, unscheduled, params, expected):
-    assert _ids(api_client.get(URL, params)) == {str({"scheduled": scheduled, "unscheduled": unscheduled}[expected].id)}
+    assert _ids(api_client.get(LIST_URL, params)) == {
+        str({"scheduled": scheduled, "unscheduled": unscheduled}[expected].id)
+    }
 
 
 @pytest.mark.django_db
@@ -45,12 +47,12 @@ def test_presentation_list_filters_by_category(api_client, scheduled, unschedule
     category = baker.make(PresentationCategory, type=scheduled.type)
     scheduled.categories.add(category)
 
-    assert _ids(api_client.get(URL, {"category": str(category.id)})) == {str(scheduled.id)}
+    assert _ids(api_client.get(LIST_URL, {"category": str(category.id)})) == {str(scheduled.id)}
 
 
 @pytest.mark.django_db
 def test_presentation_list_shows_speakers_and_schedule_state(api_client, scheduled, unscheduled):
-    rows = {row["id"]: row for row in api_client.get(URL).json()["results"]}
+    rows = {row["id"]: row for row in api_client.get(LIST_URL).json()["results"]}
 
     speaker = scheduled.speakers.get()
     assert rows[str(scheduled.id)]["speakers"] == [
@@ -67,7 +69,7 @@ def test_presentation_list_query_count_does_not_grow(api_client, django_assert_m
         baker.make(PresentationSpeaker, presentation=presentation, user=UserExt.objects.create_user(username=f"u{i}"))
 
     with django_assert_max_num_queries(8):
-        assert len(api_client.get(URL).json()["results"]) == 5
+        assert len(api_client.get(LIST_URL).json()["results"]) == 5
 
 
 @pytest.mark.django_db
@@ -75,6 +77,6 @@ def test_presentation_speaker_search_ignores_removed_speakers(api_client, schedu
     removed = UserExt.objects.create_user(username="removed", nickname_ko="지운사람", nickname_en="Removed")
     baker.make(PresentationSpeaker, presentation=scheduled, user=removed).delete()
 
-    response = api_client.get(URL, {"speaker": "지운"})
+    response = api_client.get(LIST_URL, {"speaker": "지운"})
 
     assert response.json()["results"] == []

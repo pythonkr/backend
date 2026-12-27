@@ -10,7 +10,7 @@ from rest_framework.status import (
     HTTP_400_BAD_REQUEST,
     HTTP_403_FORBIDDEN,
 )
-from shop.conftest import FAR_FUTURE, FAR_PAST
+from shop.conftest import FAR_FUTURE, FAR_PAST, PRODUCT_PERIOD_FIELDS
 from shop.order.models import OrderProductOptionRelation, OrderProductRelation
 from shop.product.models import Category, CategoryGroup, Option, OptionGroup, Product, Tag
 
@@ -604,17 +604,6 @@ def test_admin_option_update_allows_negative_stock_to_close_a_sold_option(api_cl
 
 
 @pytest.mark.django_db
-def test_option_group_stays_available_when_only_some_options_are_closed(option_group, sold_option):
-    option_group.min_quantity_per_product = 1
-    option_group.save(update_fields=["min_quantity_per_product"])
-    sold_option.stock = -1
-    sold_option.save(update_fields=["stock"])
-    option_group.options.create(name="L", stock=3)
-
-    assert OptionGroup.objects.get(pk=option_group.pk).is_group_stock_available()
-
-
-@pytest.mark.django_db
 def test_admin_option_update_allows_zero_stock_as_unlimited(api_client, option_group, sold_option):
     response = OptionGroupsAdminApi(http_client=api_client).update(
         option_group.id, _option_payload(sold_option, stock=0)
@@ -689,3 +678,28 @@ def test_admin_product_list_shows_sale_periods(api_client, ticket_product):
     ]
 
     assert {"visible_starts_at", "visible_ends_at", "orderable_starts_at", "orderable_ends_at"} <= row.keys()
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (Product.CurrentStatus.ACTIVE, True),
+        (Product.CurrentStatus.OUT_OF_VISIBLE_PERIOD, False),
+        (Product.CurrentStatus.OUT_OF_ORDERABLE_PERIOD, False),
+    ],
+)
+@pytest.mark.django_db
+def test_admin_list_status_filter_treats_empty_period_as_unlimited(api_client, open_product, status, expected):
+    response = ProductsAdminApi(http_client=api_client).list({"status": status})
+
+    assert (str(open_product.id) in {row["id"] for row in response.json()["results"]}) is expected
+
+
+@pytest.mark.django_db
+def test_admin_update_can_clear_product_periods(api_client, non_ticket_product):
+    response = ProductsAdminApi(http_client=api_client).update(
+        non_ticket_product.pk, dict.fromkeys(PRODUCT_PERIOD_FIELDS)
+    )
+
+    assert response.status_code == HTTP_200_OK, response.json()
+    assert {field: response.json()[field] for field in PRODUCT_PERIOD_FIELDS} == dict.fromkeys(PRODUCT_PERIOD_FIELDS)

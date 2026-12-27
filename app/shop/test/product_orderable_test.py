@@ -960,3 +960,14 @@ def test_product_rejects_when_option_group_max_quantity_exceeded(customer_user, 
             },
         ],
     }
+
+
+@pytest.mark.django_db
+def test_product_without_periods_is_visible_and_orderable(open_product, customer_user):
+    serializer = ProductOrderableCheckSerializer(
+        data={"product": str(open_product.id), "options": []}, context=make_serializer_context(customer_user)
+    )
+
+    assert open_product in Product.objects.filter_visible_now()
+    assert open_product.current_status == Product.CurrentStatus.ACTIVE
+    assert serializer.is_valid(), serializer.errors

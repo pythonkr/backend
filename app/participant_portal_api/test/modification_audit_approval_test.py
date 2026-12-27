@@ -142,3 +142,29 @@ def test_presentation_preview_matches_openapi(requester, admin_client):
     )
 
     _assert_previews_match_openapi(audit, requester, admin_client)
+
+
+def test_admin_audit_list_shows_requester_and_filters_by_type(admin_client, requester):
+    _request_profile_modification(requester, {"nickname_ko": "새한글이름"}, language="ko")
+
+    [row] = admin_client.get(ADMIN_URL, {"instance_type": "userext"}).json()["results"]
+
+    assert row["requester_id"] == requester.id
+    assert admin_client.get(ADMIN_URL, {"instance_type": "presentation"}).json()["results"] == []
+    assert admin_client.get(ADMIN_URL, {"instance_type": "unknown"}).status_code == status.HTTP_400_BAD_REQUEST
+
+
+def test_admin_audit_list_resolves_merged_requesters_without_extra_queries(
+    admin_client, requester, django_assert_max_num_queries
+):
+    _request_profile_modification(requester, {"nickname_ko": "새한글이름"}, language="ko")
+    with django_assert_max_num_queries(20) as captured:
+        admin_client.get(ADMIN_URL)
+    baseline = len(captured)
+
+    merged_into = baker.make(UserExt, username="merged-into")
+    UserExt.objects.filter(pk=requester.pk).update(merged_to=merged_into)
+    with django_assert_max_num_queries(baseline) as captured:
+        [row] = admin_client.get(ADMIN_URL).json()["results"]
+
+    assert row["requester_id"] == merged_into.id
