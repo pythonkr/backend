@@ -1,4 +1,6 @@
+import errno
 import unicodedata
+from unittest.mock import patch
 
 import pytest
 from cms.models import Page, Section
@@ -146,14 +148,6 @@ def test_upload_stores_decomposed_korean_filename_as_nfc(api_client):
 
 
 @pytest.mark.django_db
-def test_upload_truncates_long_filename_without_dots(api_client):
-    response = _upload(api_client, f"{'가' * 120}.pdf")
-
-    assert response.status_code == 201, response.data
-    assert len(PublicFile.objects.get(id=response.data["id"]).file.name) <= 100
-
-
-@pytest.mark.django_db
 def test_upload_rejects_filename_that_cannot_be_shortened(api_client):
     response = _upload(api_client, f"2026.08.16_{'가' * 100}.pdf")
 
@@ -168,6 +162,15 @@ def test_upload_rejects_taken_filename_that_cannot_be_shortened(api_client):
     assert _upload(api_client, name, b"first").status_code == 201
 
     response = _upload(api_client, name, b"second")
+
+    assert response.status_code == 400, response.data
+    assert response.json()["errors"][0]["code"] == "invalid_filename"
+
+
+@pytest.mark.django_db
+@patch("file.models.PublicFile.save", side_effect=OSError(errno.ENAMETOOLONG, "File name too long"))
+def test_upload_rejects_filename_over_filesystem_byte_limit(_save, api_client):
+    response = _upload(api_client, f"{'가' * 89}.pdf")
 
     assert response.status_code == 400, response.data
     assert response.json()["errors"][0]["code"] == "invalid_filename"

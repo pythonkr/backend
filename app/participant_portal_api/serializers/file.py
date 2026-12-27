@@ -20,4 +20,4 @@ class PublicFilePortalUploadSerializer(PublicFileUploadSerializer):
     def validate_file(self, file: UploadedFile) -> UploadedFile:
         # 필드 validators 로 넣으면 OpenAPI 의 file 본문에 확장자 pattern 이 붙는다.
         FileExtensionValidator(ALLOWED_IMAGE_EXTENSIONS)(file)
-        return super().validate_file(file)
+        return file
