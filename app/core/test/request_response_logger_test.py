@@ -1,6 +1,5 @@
 import logging
 
-import pytest
 from core.middleware.request_response_logger import RequestResponseLogger
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse
@@ -10,12 +9,11 @@ def _slack_messages(caplog) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.name == "slack_logger"]
 
 
-@pytest.mark.django_db
 def test_view_raised_404_is_not_sent_to_slack(client, caplog):
-    # allauth 는 HEADLESS_ONLY 일 때 제공자별 로그인 뷰 안에서 Http404 를 던진다.
     with caplog.at_level(logging.ERROR, logger="slack_logger"):
         response = client.get("/accounts/google/login/")
 
+    assert response.resolver_match.view_name == "google_login"
     assert response.status_code == 404
     assert _slack_messages(caplog) == []
 
