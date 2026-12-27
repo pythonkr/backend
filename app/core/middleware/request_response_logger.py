@@ -4,6 +4,7 @@ import typing
 
 from core.logger.util.django_helper import get_request_log_data, get_response_log_data
 from core.middleware.type import GetResponseCallable
+from django.http import Http404
 from django.http.request import HttpRequest
 from django.http.response import HttpResponseBase
 from django.utils.deprecation import MiddlewareMixin
@@ -45,6 +46,9 @@ class RequestResponseLogger(MiddlewareMixin):
         return response
 
     def process_exception(self, request: HttpRequest, exception: Exception) -> None:
+        if isinstance(exception, Http404):
+            return
+
         slack_logger.exception(
             msg="요청 처리 중 예외가 발생했습니다.",
             exc_info=(type(exception), exception, exception.__traceback__),
