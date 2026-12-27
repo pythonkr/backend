@@ -1,4 +1,8 @@
-from core.logger.util.django_helper import get_response_log_data
+import json
+
+import pytest
+from core.logger.util.django_helper import get_request_log_data, get_response_log_data
+from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse
 
 
@@ -21,3 +25,42 @@ def test_get_response_log_data_does_not_crash_on_binary_body():
 
     assert isinstance(body, str)
     assert body == f"Binary response body ({len(pdf_bytes)} bytes) is not logged."
+
+
+@pytest.fixture
+def post(rf):
+    def _post(data, **kwargs):
+        request = rf.post("/login/password/", data, **kwargs)
+        request.user = AnonymousUser()
+        return get_request_log_data(request)
+
+    return _post
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Cookie", "Authorization", "X-API-Key", "X-API-Secret", "X-CSRFToken", "X-Session-Token"],
+)
+def test_get_request_log_data_masks_credential_headers(post, name):
+    headers = post({}, headers={name: "SENSITIVE", "User-Agent": "curl"})["headers"]
+
+    assert "SENSITIVE" not in str(headers)
+    assert headers["User-Agent"] == "curl"
+
+
+@pytest.mark.parametrize("field", ["password", "password1", "oldpassword", "newPassword"])
+@pytest.mark.parametrize("content_type", ["application/json", "application/x-www-form-urlencoded", "multipart"])
+def test_get_request_log_data_drops_body_with_password(post, field, content_type):
+    if content_type == "multipart":
+        data = post({field: "SENSITIVE"})
+    else:
+        body = json.dumps({field: "SENSITIVE"}) if content_type == "application/json" else f"{field}=SENSITIVE"
+        data = post(body, content_type=content_type)
+
+    assert "SENSITIVE" not in str(data)
+
+
+def test_get_request_log_data_keeps_payment_webhook_body(post):
+    body = '{"imp_uid": "imp_1", "merchant_uid": "order_1", "status": "paid"}'
+
+    assert post(body, content_type="application/json")["body"] == body

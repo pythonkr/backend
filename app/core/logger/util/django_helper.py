@@ -1,6 +1,7 @@
 import contextlib
 import functools
 import json
+import re
 
 from django.http.request import HttpRequest, RawPostDataException
 from django.http.response import HttpResponseBase
@@ -13,6 +14,11 @@ default_json_dumps = functools.partial(
     default=lambda o: o.__dict__ if hasattr(o, "__dict__") else str(o),
 )
 
+_CREDENTIAL_HEADERS = frozenset(
+    {"authorization", "cookie", "x-api-key", "x-api-secret", "x-csrftoken", "x-session-token"}
+)
+_PASSWORD_FIELD = re.compile("passw", re.IGNORECASE)
+
 
 def get_request_log_data(request: HttpRequest | Request) -> dict[str, str | dict]:
     # Request에 headers와 body의 크기를 합쳐서 100kib가 넘는 경우, 로깅을 하지 않도록 수정해야 합니다.
@@ -20,6 +26,8 @@ def get_request_log_data(request: HttpRequest | Request) -> dict[str, str | dict
         body = request.data if isinstance(request, Request) else request.body.decode("utf-8", "ignore")
     except RawPostDataException:
         body = "Request body is not readable."
+    if _PASSWORD_FIELD.search(str(body)):
+        body = "Request body is filtered out as it contains a password."
 
     user = None
     if request.user.is_authenticated:
@@ -30,7 +38,7 @@ def get_request_log_data(request: HttpRequest | Request) -> dict[str, str | dict
         "path": request.path,
         "user": user,
         "query_params": request.GET,
-        "headers": dict(request.headers),
+        "headers": {k: "***" if k.lower() in _CREDENTIAL_HEADERS else v for k, v in request.headers.items()},
         "body": body,
     }
     with contextlib.suppress(json.JSONDecodeError):
