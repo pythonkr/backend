@@ -699,6 +699,16 @@ def test_admin_list_filters_by_id_prefix(api_client, order_factory, field):
     assert str(other.id) != str(order.id)
 
 
+@pytest.mark.parametrize("field", ["id_prefix", "search"])
+@pytest.mark.django_db
+def test_admin_list_ignores_blank_id_prefix_and_search(api_client, order_factory, field):
+    orders = [order_factory(status="completed") for _ in range(2)]
+
+    response = OrdersAdminApi(http_client=api_client).list({field: "  "})
+
+    assert {row["id"] for row in response.json()["results"]} == {str(o.id) for o in orders}
+
+
 @pytest.mark.parametrize("term", ["홍길", "customer@"])
 @pytest.mark.django_db
 def test_admin_list_filters_by_search_on_name_and_email(api_client, order_factory, term):

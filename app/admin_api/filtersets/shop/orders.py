@@ -19,17 +19,14 @@ class OrderSearchFilterMixin(filters.FilterSet):
     def _with_order_id_text(self, qs: QuerySet) -> QuerySet:
         return qs.annotate(order_id_text=Cast(self.order_id_field, CharField()))
 
+    # CharFilter 가 앞뒤 공백을 지우고 빈 값이면 부르지 않으므로 value 는 늘 내용이 있다.
     def filter_by_id_prefix(self, qs: QuerySet, name: str, value: str) -> QuerySet:
-        if not (prefix := value.strip().lower()):
-            return qs
-        return self._with_order_id_text(qs).filter(order_id_text__startswith=prefix)
+        return self._with_order_id_text(qs).filter(order_id_text__startswith=value.lower())
 
     def filter_by_search(self, qs: QuerySet, name: str, value: str) -> QuerySet:
-        if not (term := value.strip()):
-            return qs
         fields = [*self.filters["name"].field_names, *self.filters["email"].field_names]
         q = reduce(
-            operator.or_, (Q(**{f"{f}__icontains": term}) for f in fields), Q(order_id_text__startswith=term.lower())
+            operator.or_, (Q(**{f"{f}__icontains": value}) for f in fields), Q(order_id_text__startswith=value.lower())
         )
         return self._with_order_id_text(qs).filter(q)
 
