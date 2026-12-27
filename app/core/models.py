@@ -36,6 +36,7 @@ class BaseAbstractModelQuerySet(models.QuerySet):
     def update(self, **kwargs: dict) -> int:
         if "updated_by" not in kwargs and "updated_by_id" not in kwargs:
             kwargs |= {"updated_by": get_current_user()}
+        kwargs.setdefault("updated_at", timezone.now())
         return super().update(**kwargs)
 
     def delete(self) -> int:  # type: ignore[override]

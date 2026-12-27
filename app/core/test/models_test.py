@@ -1,6 +1,9 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from cms.models import Page
+from django.utils import timezone
 from notification.models import EmailNotificationTemplate
 from user.models import UserExt
 
@@ -174,3 +177,15 @@ def test_bulk_create_respects_explicit_audit(system_user, other_user):
     instance = EmailNotificationTemplate.objects.get(code="bc3")
     assert instance.created_by_id == system_user.id
     assert instance.updated_by_id == system_user.id
+
+
+@pytest.mark.django_db
+def test_queryset_update_refreshes_updated_at():
+    page = Page.objects.create(title="t", subtitle="s")
+    long_ago = timezone.now() - timedelta(days=1)
+    Page.objects.filter(pk=page.pk).update(updated_at=long_ago)
+
+    Page.objects.filter(pk=page.pk).update(title="u")
+
+    page.refresh_from_db()
+    assert page.updated_at > long_ago

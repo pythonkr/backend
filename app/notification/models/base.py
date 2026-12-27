@@ -34,11 +34,6 @@ class NotificationStatus(models.TextChoices):
     FAILED = "FAILED"
 
 
-def status_fields(status: NotificationStatus, **fields: object) -> dict[str, object]:
-    # queryset.update() 는 updated_at 을 바꾸지 않아 직접 넣는다.
-    return {"status": status, "updated_at": timezone.now(), **fields}
-
-
 class Recipient(TypedDict):
     recipient: str
     context: NotRequired[dict[str, Any]]
@@ -259,7 +254,7 @@ class NotificationHistoryBase(BaseAbstractModel):
         if sent_to_id is not None:
             qs = qs.filter(pk=sent_to_id)
         if ids := list(qs.values_list("id", flat=True)):
-            type(self).sent_to_class.objects.filter(pk__in=ids).update(**status_fields(NotificationStatus.CREATED))
+            type(self).sent_to_class.objects.filter(pk__in=ids).update(status=NotificationStatus.CREATED)
             self._dispatch(ids)
 
 
@@ -387,13 +382,14 @@ class NotificationHistorySentToBase(BaseAbstractModel):
         claim = type(self).objects.filter(pk=self.pk)
         if not force:
             claim = claim.filter(status__in=(NotificationStatus.CREATED, NotificationStatus.FAILED))
-        if not claim.update(**status_fields(NotificationStatus.SENDING, failure_reason=None)):
+        if not claim.update(status=NotificationStatus.SENDING, failure_reason=None):
             return
 
         try:
             self.history.client.send_message(data=self.build_send_parameters())
         except Exception:
-            self._save_status(NotificationStatus.FAILED, failure_reason=format_exc())
+            self.status, self.failure_reason = NotificationStatus.FAILED, format_exc()
+            self.save(update_fields=["status", "failure_reason"])
             slack_logger.exception(
                 "Notification send failed: history_id=%s template_code=%s recipient=%s",
                 self.history.id,
@@ -402,10 +398,5 @@ class NotificationHistorySentToBase(BaseAbstractModel):
             )
             raise
 
-        self._save_status(NotificationStatus.SENT)
-
-    def _save_status(self, status: NotificationStatus, **fields: object) -> None:
-        values = status_fields(status, **fields)
-        for name, value in values.items():
-            setattr(self, name, value)
-        self.save(update_fields=list(values))
+        self.status = NotificationStatus.SENT
+        self.save(update_fields=["status"])

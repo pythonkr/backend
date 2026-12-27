@@ -3,7 +3,7 @@ from traceback import format_exc
 
 from celery import shared_task
 from django.apps import apps
-from notification.models.base import NotificationStatus, slack_logger, status_fields
+from notification.models.base import NotificationStatus, slack_logger
 
 
 # 연결/인증 단계 실패만 재시도한다 — 메시지 전송이 시작된 뒤의 예외는 중복 발송 위험이 있다.
@@ -29,7 +29,7 @@ def send_notification_to_recipient(model_label: str, sent_to_id: str, force: boo
         sent_to.refresh_from_db(fields=["status"])
         if sent_to.status != NotificationStatus.FAILED:
             sent_to_class.objects.filter(pk=sent_to_id).update(
-                **status_fields(NotificationStatus.FAILED, failure_reason=format_exc())
+                status=NotificationStatus.FAILED, failure_reason=format_exc()
             )
             slack_logger.exception(
                 "Batch send unexpected error: history_id=%s recipient=%s",
