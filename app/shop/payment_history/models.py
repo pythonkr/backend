@@ -38,12 +38,12 @@ class PaymentHistoryQuerySet(BaseAbstractModelQuerySet):
             .values(field_name)[:1]
         )
 
-    def first_per_order_field(self, field_name: str, *, outer_field: str = "id") -> "PaymentHistoryQuerySet":
+    def first_paid_at_per_order(self, *, outer_field: str = "id") -> "PaymentHistoryQuerySet":
         return (
             self.filter_active()
             .filter(order_id=models.OuterRef(outer_field))
             .order_by("created_at")
-            .values(field_name)[:1]
+            .values("created_at")[:1]
         )
 
 

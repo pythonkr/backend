@@ -142,7 +142,7 @@ class OrderQuerySet(BaseCartQuerySet):
 
     def order_by_first_paid_at(self) -> models.QuerySet[Order]:
         """첫 결제(최초 active payment_history) 시각이 최근인 주문이 먼저 오도록 정렬."""
-        return self.annotate(_first_paid_at=PaymentHistory.objects.first_per_order_field("created_at")).order_by(
+        return self.annotate(_first_paid_at=PaymentHistory.objects.first_paid_at_per_order()).order_by(
             models.F("_first_paid_at").desc(nulls_last=True), "-created_at"
         )
 
@@ -153,7 +153,7 @@ class OrderQuerySet(BaseCartQuerySet):
             current_status=histories.latest_per_order_field("status"),
             latest_imp_id=histories.latest_per_order_field("imp_id"),
             latest_price=histories.latest_per_order_field("price"),
-            first_paid_at=histories.first_per_order_field("created_at"),
+            first_paid_at=histories.first_paid_at_per_order(),
             status_changed_at=histories.latest_per_order_field("created_at"),
         )
 
@@ -370,7 +370,7 @@ class OrderProductRelationQuerySet(BaseAbstractModelQuerySet):
         return self.annotate(
             order_current_status=histories.latest_per_order_field("status", outer_field="order_id"),
             order_latest_imp_id=histories.latest_per_order_field("imp_id", outer_field="order_id"),
-            order_first_paid_at=histories.first_per_order_field("created_at", outer_field="order_id"),
+            order_first_paid_at=histories.first_paid_at_per_order(outer_field="order_id"),
         )
 
     def prefetch_active_options(self) -> models.QuerySet[OrderProductRelation]:

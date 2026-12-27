@@ -18,7 +18,7 @@ from shop.payment_history.models import PaymentHistory
 
 def first_paid_at_subquery() -> Subquery:
     """OPR 의 주문에 대한 첫 PaymentHistory.created_at (판매 시각). OPR 컨텍스트용(OuterRef order_id)."""
-    return Subquery(PaymentHistory.objects.first_per_order_field("created_at", outer_field="order_id"))
+    return Subquery(PaymentHistory.objects.first_paid_at_per_order(outer_field="order_id"))
 
 
 def assemble_product_series(agg: dict[tuple[str, object], object], names: dict[object, str], p) -> dict:
