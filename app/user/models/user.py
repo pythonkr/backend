@@ -112,9 +112,9 @@ class UserExt(ScanCodeMixin, AbstractUser):
     @cached_property
     def own_account_ids(self) -> set[int]:
         """자신과, 자신에게 병합된 모든 계정의 pk. 병합은 created_by 를 옮기지 않는다."""
-        ids = found = {self.pk}
+        ids, found = {self.pk}, {self.pk}
         while found := set(UserExt.objects.filter(merged_to__in=found).values_list("pk", flat=True)) - ids:
-            ids = ids | found
+            ids |= found
         return ids
 
     @cached_property
