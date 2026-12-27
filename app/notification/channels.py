@@ -26,14 +26,20 @@ class NotificationChannel(models.TextChoices):
         return self.template_class._meta.get_field("histories").related_model
 
 
-def is_auto_send_template(template: NotificationTemplateBase) -> bool:
-    """코드로 찾아 자동으로 보내는 템플릿. 코드를 바꾸거나 지우면 자동 발송이 끊긴다."""
-    codes = {
-        EmailNotificationTemplate: {
+# 코드로 찾아 자동으로 보내는 템플릿. 코드를 바꾸거나 지우면 자동 발송이 끊긴다.
+AUTO_SEND_TEMPLATE_CODES: dict[type[NotificationTemplateBase], frozenset[str]] = {
+    EmailNotificationTemplate: frozenset(
+        {
             settings.NOTIFICATION.payment_completed_email_template_code,
             settings.NOTIFICATION.modification_audit_approved_email_template_code,
             settings.NOTIFICATION.modification_audit_rejected_email_template_code,
-        },
-        NHNCloudKakaoAlimTalkNotificationTemplate: {settings.NOTIFICATION.payment_completed_alimtalk_template_code},
-    }.get(type(template), set())
-    return template.code in codes
+        }
+    ),
+    NHNCloudKakaoAlimTalkNotificationTemplate: frozenset(
+        {settings.NOTIFICATION.payment_completed_alimtalk_template_code}
+    ),
+}
+
+
+def is_auto_send_template(template: NotificationTemplateBase) -> bool:
+    return template.code in AUTO_SEND_TEMPLATE_CODES.get(type(template), frozenset())
