@@ -47,6 +47,7 @@ dependencies = [
     "opentelemetry-instrumentation-httpx>=0.67b1",
     "opentelemetry-instrumentation-requests>=0.67b1",
     "pyjwt>=2.15.1",
+    "phonenumbers>=9.0.46",
 ]
 
 [dependency-groups]

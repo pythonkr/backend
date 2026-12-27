@@ -1,9 +1,9 @@
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
-from re import compile as re_compile
 from typing import Any, TypedDict
 
+import phonenumbers
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import models
@@ -11,11 +11,7 @@ from notification.channels import NotificationChannel
 from notification.models.base import Recipient
 from user.models import UserExt
 
-_PHONE_SEPARATOR_RE = re_compile(r"[\s\-().]")
-# `+8210…`, `+82010…`, `8210…` → `010…`. `+` 없는 82 는 휴대폰 번호일 때만 국가 번호로 본다.
-_KOREA_COUNTRY_CODE_RE = re_compile(r"^(?:\+820?|820?(?=1[016-9]\d{7,8}$))")
-_DOMESTIC_PHONE_RE = re_compile(r"^0\d{8,11}$")
-_FOREIGN_PHONE_RE = re_compile(r"^\+\d{8,15}$")
+_KOREA_COUNTRY_CODE = 82
 
 
 class SkipCode(models.TextChoices):
@@ -25,10 +21,21 @@ class SkipCode(models.TextChoices):
     INVALID_RECIPIENT = "invalid_recipient", "연락처 형식이 올바르지 않습니다."
 
 
+def _parse_phone(value: str) -> phonenumbers.PhoneNumber | None:
+    try:
+        return phonenumbers.parse(value, "KR")
+    except phonenumbers.NumberParseException:
+        return None
+
+
 def normalize_recipient(channel: NotificationChannel, value: str) -> str:
-    if channel is NotificationChannel.EMAIL:
+    if channel is NotificationChannel.EMAIL or (number := _parse_phone(value)) is None:
         return value.strip()
-    return _KOREA_COUNTRY_CODE_RE.sub("0", _PHONE_SEPARATOR_RE.sub("", value))
+    if number.country_code != _KOREA_COUNTRY_CODE:
+        return phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
+    # NHN SMS 는 +82 국제 표기를 거부해 국내 표기(숫자만)로 보낸다.
+    national = phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.NATIONAL)
+    return "".join(ch for ch in national if ch.isdigit())
 
 
 def get_recipient_identity(recipient: str) -> str:
@@ -44,12 +51,10 @@ def get_recipient_error(channel: NotificationChannel, recipient: str) -> str | N
             return "이메일 형식이 올바르지 않습니다."
         return None
 
-    if _DOMESTIC_PHONE_RE.match(recipient):
-        return None
-    if not _FOREIGN_PHONE_RE.match(recipient):
+    if (number := _parse_phone(recipient)) is None or not phonenumbers.is_valid_number(number):
         return "전화번호 형식이 올바르지 않습니다."
     # NHN SMS 는 해외 번호를 -2019 로 거부하지만 알림톡은 받는다.
-    if channel is NotificationChannel.NHN_CLOUD_SMS:
+    if number.country_code != _KOREA_COUNTRY_CODE and channel is NotificationChannel.NHN_CLOUD_SMS:
         return "해외 번호로는 문자를 보낼 수 없습니다."
     return None
 

@@ -19,6 +19,8 @@ EMAIL, SMS, ALIMTALK = (
         (SMS, "+8221234567", "021234567"),
         (ALIMTALK, "+82 10 1234 5678", "01012345678"),
         (SMS, "+886912345678", "+886912345678"),
+        (SMS, "(010) 1234-5678", "01012345678"),
+        (ALIMTALK, "+82 010 1234 5678", "01012345678"),
         (EMAIL, " User@Example.com ", "User@Example.com"),
     ],
 )
@@ -33,6 +35,8 @@ def test_normalize_recipient(channel, value, expected):
         (SMS, "+886912345678", False),
         (ALIMTALK, "+886912345678", True),
         (ALIMTALK, "홍길동", False),
+        (SMS, "1234", False),
+        (SMS, "021234567", True),
         (EMAIL, "a@example.com", True),
         (EMAIL, "a@example", False),
     ],
