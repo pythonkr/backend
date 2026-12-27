@@ -1,4 +1,5 @@
 import re
+from urllib.parse import urlsplit
 
 from cms.models import DomainGroup, Page, Section, Sitemap
 from core.const.regex import HOSTNAME_REGEX
@@ -9,12 +10,11 @@ from core.util.timespan import TimeSpan
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://")
-
 
 def _to_host(value: str) -> str:
     # 브라우저 주소창에서 복사한 값도 받는다. 포트는 떼지 않아 형식 검사에서 거절된다.
-    return re.split(r"[/?#]", _SCHEME_RE.sub("", value.strip().lower()), maxsplit=1)[0]
+    value = value.strip().lower()
+    return urlsplit(value if "://" in value else f"//{value}").netloc
 
 
 class DomainGroupAdminSerializer(BaseAbstractSerializer, JsonSchemaSerializer, serializers.ModelSerializer):
